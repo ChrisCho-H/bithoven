@@ -1581,8 +1581,7 @@ fn equality_over_arithmetic_does_not_accept_out_of_range() {
 /// syntactic over the whole operand subtree, so a hash applied to a sum *does*
 /// coerce, even though the comparison is over a byte string. That is the safe
 /// direction -- `OP_NUMEQUAL` faults on the digest, so the script is
-/// unspendable, whereas `OP_EQUAL` there would let the negated comparison
-/// succeed on consensus while the abstract machine is at bottom.
+/// unspendable; an overflowing sum already faults at the hash guard.
 #[test]
 fn equality_without_arithmetic_stays_byte_equality() {
     let numequal = bitcoin::opcodes::all::OP_NUMEQUAL.to_u8();
@@ -1643,12 +1642,83 @@ fn equality_without_arithmetic_stays_byte_equality() {
     // And the coerced script is unspendable rather than wrongly spendable: the
     // numeric opcode faults on the 32-byte digest, so consensus rejects it.
     // Witness: first-declared item on top, so [sig, y, x] bottom-to-top.
-    let max = encode_num(2_147_483_647);
-    let witness = vec![sign(&script, 0), max.clone(), max];
+    let witness = vec![sign(&script, 0), encode_num(3), encode_num(2)];
     assert!(
         evaluate_on_consensus(&script, witness).is_err(),
         "a numeric comparison over a digest must fail on consensus"
     );
+}
+
+/// A hash reads bytes, so a `num` or `bool` operand is first canonicalized
+/// (`<0> OP_ADD`, `OP_0NOTEQUAL`): an item wider than four bytes, or an
+/// overflowing sum, faults, and any other item is hashed as the canonical
+/// encoding of the value it decodes to. Without the guard, the rows against
+/// `0x02` and `0x0100` and the measured overflow spend on consensus although no
+/// well-typed witness satisfies them.
+#[test]
+fn hash_guard_canonicalizes_hashed_num_and_bool() {
+    let key = &keys()[0].pubkey_hex;
+    let compile = |decls: &str, stmt: &str| {
+        bithoven::compile_program(format!(
+            "pragma bithoven version 0.0.1;\npragma bithoven target segwit;\n\n{decls}\n{{ {stmt} return checksig(s, \"{key}\"); }}\n"
+        ))
+        .expect("accepted")
+        .bytes()
+    };
+    // (declared type, preimage of the digest, the declared item, spends)
+    let rows: &[(&str, &[u8], &[u8], bool)] = &[
+        ("bool", &[2], &[2], false),
+        ("bool", &[1], &[1], true),
+        ("bool", &[1], &[2], true),
+        ("bool", &[1], &[1, 0], true),
+        ("bool", &[1], &[], false),
+        ("bool", &[1], &[0x80], false),
+        ("bool", &[1], &[1, 0, 0, 0, 0], false),
+        ("number", &[1, 0], &[1, 0], false),
+        ("number", &[5], &[5], true),
+        ("number", &[5], &[5, 0], true),
+        ("number", &[5], &[0x85], false),
+        ("number", &[5], &[5, 0, 0, 0, 0], false),
+    ];
+    for &(ty, preimage, item, spends) in rows {
+        let digest = hex::encode(sha256::Hash::hash(preimage).to_byte_array());
+        let script = compile(
+            &format!("(v: {ty}, s: signature)"),
+            &format!("verify sha256 v == \"{digest}\";"),
+        );
+        let spent = evaluate_on_consensus(&script, vec![sign(&script, 0), item.to_vec()]);
+        assert_eq!(spent.is_ok(), spends, "{ty} {item:?}, sha256({preimage:?})");
+    }
+
+    // An overflow that is hashed and only measured faults at the guard.
+    let overflow = "verify len(sha256(2147483647 + 2147483647)) == 32;";
+    let script = compile("(s: signature)", overflow);
+    assert!(evaluate_on_consensus(&script, vec![sign(&script, 0)]).is_err());
+}
+
+/// The guard is chosen per path, from the declaration the analyzer typed the
+/// statement against: here `x` is a `number` below the then-branch and a
+/// `string` below the else-branch.
+#[test]
+fn hash_guard_follows_each_paths_declaration() {
+    let (k0, k1) = (&keys()[0].pubkey_hex, &keys()[1].pubkey_hex);
+    let d_num = hex::encode(sha256::Hash::hash(&[5u8]).to_byte_array());
+    let d_str = hex::encode(sha256::Hash::hash(&[5u8, 0]).to_byte_array());
+    let script = bithoven::compile_program(format!(
+        "pragma bithoven version 0.0.1;\npragma bithoven target segwit;\n\n(c: bool, x: number, s: signature)\n(c: bool, x: string, t: signature)\n{{ if c {{ verify sha256 x == \"{d_num}\"; return checksig(s, \"{k0}\"); }} else {{ verify sha256 x == \"{d_str}\"; return checksig(t, \"{k1}\"); }} }}\n"
+    ))
+    .expect("accepted")
+    .bytes();
+    // Bottom-to-top: [sig, x, c].
+    let run = |c: Vec<u8>, x: Vec<u8>, key: usize| {
+        evaluate_on_consensus(&script, vec![sign(&script, key), x, c]).is_ok()
+    };
+    // then: `x: number`, so 0x0500 is guarded to 5.
+    assert!(run(vec![1], vec![5, 0], 0));
+    assert!(run(vec![1], vec![5], 0));
+    // else: `x: string`, hashed as is.
+    assert!(run(vec![], vec![5, 0], 1));
+    assert!(!run(vec![], vec![5], 1));
 }
 
 /// The shipped example contracts compile and are executable on consensus.

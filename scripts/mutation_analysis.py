@@ -35,9 +35,9 @@ COMPILE_RS = REPO / "src" / "compile.rs"
 # Source fragments of the unmutated compiler that the mutants rewrite.
 # --------------------------------------------------------------------------
 
-BINARY_MATH_ARM = """            compile_expression(bitcoin_script, *lhs, target);
+BINARY_MATH_ARM = """            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);
             // push math binary opcode
             push_math_binary(bitcoin_script, op);"""
@@ -50,9 +50,9 @@ COMPARE_HEAD = """            let coerce = may_exceed_script_num(&lhs) || may_ex
 """
 
 COMPARE_DETOUR = """            // recursive to compile condition expression
-            compile_expression(bitcoin_script, *lhs, target);
+            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);"""
 
 COMPARE_TAIL_SEL = """            // push compare opcode
@@ -69,9 +69,9 @@ COMPARE_TAIL_SEL = """            // push compare opcode
 
 COMPARE_ARM = COMPARE_HEAD + COMPARE_DETOUR + "\n" + COMPARE_TAIL_SEL
 
-LOGICAL_ARM = """            compile_expression(bitcoin_script, *lhs, target);
+LOGICAL_ARM = """            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);
             // push logical opcode
             push_logical(bitcoin_script, op);"""
@@ -116,11 +116,11 @@ def peephole(tail: str, head: str = "") -> str:
     return (
         head
         + "            let detour = !is_pure_push(&rhs);\n"
-        "            compile_expression(bitcoin_script, *lhs, target);\n"
+        "            compile_expression(bitcoin_script, *lhs, declaration, target);\n"
         "            if detour {\n"
         "                push_to_alt_stack(bitcoin_script);\n"
         "            }\n"
-        "            compile_expression(bitcoin_script, *rhs, target);\n"
+        "            compile_expression(bitcoin_script, *rhs, declaration, target);\n"
         "            if detour {\n"
         "                push_from_alt_stack(bitcoin_script);\n"
         "            }\n"
@@ -132,9 +132,9 @@ def transposed(tail: str, head: str = "") -> str:
     """A detour arm rewritten so the operands are compiled in the wrong order."""
     return (
         head
-        + "            compile_expression(bitcoin_script, *rhs, target);\n"
+        + "            compile_expression(bitcoin_script, *rhs, declaration, target);\n"
         "            push_to_alt_stack(bitcoin_script);\n"
-        "            compile_expression(bitcoin_script, *lhs, target);\n"
+        "            compile_expression(bitcoin_script, *lhs, declaration, target);\n"
         "            push_from_alt_stack(bitcoin_script);\n"
         f"{tail}"
     )
@@ -312,9 +312,9 @@ MUTANTS = [
             (COMPARE_ARM, peephole(COMPARE_TAIL, COMPARE_HEAD)),
             (LOGICAL_ARM, peephole(LOGICAL_TAIL)),
             (
-                "pub fn compile(ast: Vec<Statement>, target: &Target) -> Vec<u8> {",
+                "pub fn compile(ast: Vec<Statement>, mut paths: &[Vec<StackParam>], target: &Target) -> Vec<u8> {",
                 IS_PURE_PUSH_HELPER
-                + "\n\npub fn compile(ast: Vec<Statement>, target: &Target) -> Vec<u8> {",
+                + "\n\npub fn compile(ast: Vec<Statement>, mut paths: &[Vec<StackParam>], target: &Target) -> Vec<u8> {",
             ),
         ],
     ),

@@ -389,10 +389,10 @@ pub fn push_from_alt_stack(script: &mut Vec<u8>) {
 /// The test is syntactic over the whole operand subtree, so it also fires under
 /// a hash or `len` applied to an arithmetic result --- `sha256 (x + y) == <H>`
 /// coerces even though the comparison is over a 32-byte digest. Coercing there
-/// is conservative: `OP_NUMEQUAL` faults on the five-byte value the overflow
+/// is conservative: the hash guard faults on the five-byte value the overflow
 /// leaves, which is the bottom the abstract machine has already reached, whereas
-/// `OP_EQUAL` would compare it bytewise and let `!(sha256 (x + y) == <H>)`
-/// succeed on consensus where the source rejects. Only a subtree with no
+/// on an in-range value `OP_NUMEQUAL` faults on the digest, so the script is
+/// unspendable rather than wrongly spendable. Only a subtree with no
 /// arithmetic anywhere beneath it stays on `OP_EQUAL`.
 fn may_exceed_script_num(e: &Expression) -> bool {
     match e {
@@ -432,18 +432,46 @@ fn reads_witness(e: &Expression) -> bool {
     }
 }
 
-pub fn compile(ast: Vec<Statement>, target: &Target) -> Vec<u8> {
+/// The hash guard of Fig. 3 for operand `e`: `<0> OP_ADD` on a `num` and
+/// `OP_0NOTEQUAL` on a `bool` fault on more than four bytes and leave the
+/// canonical encoding, which is what the abstract machine hashes.
+fn hash_guard(e: &Expression, decl: &[StackParam]) -> Vec<u8> {
+    use bitcoin::opcodes::all::{OP_0NOTEQUAL, OP_ADD, OP_PUSHBYTES_0};
+    use Expression::*;
+    let ty = match e {
+        Variable(_, id) => &decl.iter().find(|p| p.identifier == *id).unwrap().ty,
+        StringLiteral(..) | UnaryCryptoExpression { .. } => &Type::String,
+        IntrospectionExpression { .. } => &Type::String,
+        NumberLiteral(..) | BinaryMathExpression { .. } | ByteExpression { .. } => &Type::Number,
+        UnaryMathExpression { op, .. } if *op != UnaryMathOp::Not => &Type::Number,
+        _ => &Type::Boolean,
+    };
+    match ty {
+        Type::Number => vec![OP_PUSHBYTES_0.to_u8(), OP_ADD.to_u8()],
+        Type::Boolean => vec![OP_0NOTEQUAL.to_u8()],
+        _ => vec![],
+    }
+}
+
+pub fn compile(ast: Vec<Statement>, mut paths: &[Vec<StackParam>], target: &Target) -> Vec<u8> {
     let mut bitcoin_script: Vec<u8> = Vec::new();
 
     for node in ast {
-        compile_statement(&mut bitcoin_script, node, target);
+        compile_statement(&mut bitcoin_script, node, &mut paths, target);
     }
     let optimized_script = opcode_optimizer(bitcoin_script);
 
     return optimized_script;
 }
 
-pub fn compile_statement(bitcoin_script: &mut Vec<u8>, stmt: Statement, target: &Target) {
+// `paths[0]` declares the path being compiled; as in `analyze_statement`, an
+// else-block starts the next one.
+pub fn compile_statement(
+    bitcoin_script: &mut Vec<u8>,
+    stmt: Statement,
+    paths: &mut &[Vec<StackParam>],
+    target: &Target,
+) {
     match stmt {
         Statement::LocktimeStatement {
             loc: _,
@@ -454,7 +482,7 @@ pub fn compile_statement(bitcoin_script: &mut Vec<u8>, stmt: Statement, target: 
         }
         Statement::VerifyStatement(_loc, condition_expr) => {
             // compile expression first
-            compile_expression(bitcoin_script, condition_expr, target);
+            compile_expression(bitcoin_script, condition_expr, &paths[0], target);
             // push verify at last
             push_control_verify(bitcoin_script);
         }
@@ -465,23 +493,24 @@ pub fn compile_statement(bitcoin_script: &mut Vec<u8>, stmt: Statement, target: 
             else_block,
         } => {
             // compile expression first
-            compile_expression(bitcoin_script, condition_expr, target);
+            compile_expression(bitcoin_script, condition_expr, &paths[0], target);
             push_control_if(bitcoin_script);
             // recursive to compile expression inside if block
             for if_stmt in if_block {
-                compile_statement(bitcoin_script, if_stmt, target);
+                compile_statement(bitcoin_script, if_stmt, paths, target);
             }
             if else_block.is_some() {
                 push_control_else(bitcoin_script);
+                *paths = &paths[1..];
                 // recursive to compile expression inside else block
                 for else_stmt in else_block.unwrap() {
-                    compile_statement(bitcoin_script, else_stmt, target);
+                    compile_statement(bitcoin_script, else_stmt, paths, target);
                 }
             }
             push_control_end(bitcoin_script);
         }
         Statement::ExpressionStatement(_loc, expr) => {
-            compile_expression(bitcoin_script, expr, target);
+            compile_expression(bitcoin_script, expr, &paths[0], target);
         }
     }
 }
@@ -489,14 +518,19 @@ pub fn compile_statement(bitcoin_script: &mut Vec<u8>, stmt: Statement, target: 
 // Bitcoin script follows Reverse Polish Notation.
 // Therefore, we should push operands first, then op.
 // The challenge is when we face the identifier, the given inputs.
-pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target: &Target) {
+pub fn compile_expression(
+    bitcoin_script: &mut Vec<u8>,
+    expr: Expression,
+    declaration: &[StackParam],
+    target: &Target,
+) {
     match expr {
         Expression::CheckSigExpression {
             loc: _,
             operand,
             op: _,
         } => {
-            compile_factor(bitcoin_script, *operand.to_owned(), target);
+            compile_factor(bitcoin_script, *operand.to_owned(), declaration, target);
             match *operand {
                 Factor::SingleSigFactor {
                     loc: _,
@@ -529,7 +563,9 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             op,
         } => {
             // To do. need to panic for wrong operand for crypto op
-            compile_expression(bitcoin_script, *operand, target);
+            let guard = hash_guard(&operand, declaration);
+            compile_expression(bitcoin_script, *operand, declaration, target);
+            bitcoin_script.extend(guard);
             push_crypto_unary(bitcoin_script, op);
         }
         Expression::LogicalExpression {
@@ -539,9 +575,9 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             rhs,
         } => {
             // recursive to compile condition expression
-            compile_expression(bitcoin_script, *lhs, target);
+            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);
             // push logical opcode
             push_logical(bitcoin_script, op);
@@ -558,9 +594,9 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             // `may_exceed_script_num`.
             let coerce = may_exceed_script_num(&lhs) || may_exceed_script_num(&rhs);
             // recursive to compile condition expression
-            compile_expression(bitcoin_script, *lhs, target);
+            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);
             // push compare opcode
             let op = if coerce {
@@ -580,7 +616,7 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             op,
         } => {
             // recursive to compile condition expression
-            compile_expression(bitcoin_script, *operand, target);
+            compile_expression(bitcoin_script, *operand, declaration, target);
             // push math unary opcode
             push_math_unary(bitcoin_script, op);
         }
@@ -591,9 +627,9 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             rhs,
         } => {
             // recursive to compile condition expression
-            compile_expression(bitcoin_script, *lhs, target);
+            compile_expression(bitcoin_script, *lhs, declaration, target);
             push_to_alt_stack(bitcoin_script);
-            compile_expression(bitcoin_script, *rhs, target);
+            compile_expression(bitcoin_script, *rhs, declaration, target);
             push_from_alt_stack(bitcoin_script);
             // push math binary opcode
             push_math_binary(bitcoin_script, op);
@@ -604,7 +640,7 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
             op: _,
         } => {
             // recursive to compile condition expression
-            compile_expression(bitcoin_script, *operand, target);
+            compile_expression(bitcoin_script, *operand, declaration, target);
             // push byte opcode
             push_bytes_len(bitcoin_script);
         }
@@ -624,7 +660,12 @@ pub fn compile_expression(bitcoin_script: &mut Vec<u8>, expr: Expression, target
     }
 }
 
-pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Target) {
+pub fn compile_factor(
+    bitcoin_script: &mut Vec<u8>,
+    factor: Factor,
+    declaration: &[StackParam],
+    target: &Target,
+) {
     match factor {
         Factor::SingleSigFactor {
             loc: _,
@@ -645,7 +686,7 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                     op: IntrospectionOp::InternalKey,
                     ..
                 } => {
-                    compile_expression(bitcoin_script, *pubkey, target);
+                    compile_expression(bitcoin_script, *pubkey, &[], target);
                 }
                 _ => {
                     // Could be changed to embrace variable later
@@ -677,10 +718,10 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
             }
             if reads_witness(&msg) {
                 push_to_alt_stack(bitcoin_script);
-                compile_expression(bitcoin_script, *msg, target);
+                compile_expression(bitcoin_script, *msg, declaration, target);
                 push_from_alt_stack(bitcoin_script);
             } else {
-                compile_expression(bitcoin_script, *msg, target);
+                compile_expression(bitcoin_script, *msg, declaration, target);
             }
             match *pubkey {
                 Expression::StringLiteral(..)
@@ -688,7 +729,7 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                     op: IntrospectionOp::InternalKey,
                     ..
                 } => {
-                    compile_expression(bitcoin_script, *pubkey, target);
+                    compile_expression(bitcoin_script, *pubkey, &[], target);
                 }
                 _ => {
                     panic!("Public key should be from string literal or internalkey.")
@@ -701,7 +742,7 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                     // push pubkey
                     for (i, e) in n.iter().enumerate() {
                         let data = e.to_owned();
-                        compile_factor(bitcoin_script, data, target);
+                        compile_factor(bitcoin_script, data, declaration, target);
                         push_checksig(
                             bitcoin_script,
                             // 1st key pushes OP_CHECKSIG
@@ -727,7 +768,7 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                     // OP_CHECKMULTISIG requires the sig list in the same order of pubkeys.
                     for e in n.iter().rev() {
                         let data = e.to_owned();
-                        compile_factor(bitcoin_script, data, target);
+                        compile_factor(bitcoin_script, data, declaration, target);
                     }
                     // push n
                     push_int(bitcoin_script, num);
