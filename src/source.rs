@@ -269,10 +269,7 @@ pub fn set_factor_location(factor: &mut Factor, line_index: &[usize]) {
             }
         }
         Factor::MessageSigFactor {
-            loc: _,
-            sig,
-            msg,
-            pubkey,
+            sig, msg, pubkey, ..
         } => {
             set_expr_location(sig, line_index);
             set_expr_location(msg, line_index);

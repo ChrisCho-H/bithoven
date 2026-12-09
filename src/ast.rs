@@ -19,20 +19,8 @@ pub enum Target {
     Legacy,
     Segwit,
     Taproot,
-    /// Tapscript under BIP448 (Taproot-native (Re)bindable Transactions):
-    /// `taproot` plus OP_TEMPLATEHASH (BIP446), OP_CHECKSIGFROMSTACK (BIP348)
-    /// and OP_INTERNALKEY (BIP349). Opt-in, because until BIP448 activates
-    /// these bytes are OP_SUCCESSx and any tapscript containing one is
-    /// anyone-can-spend.
+    /// `taproot` plus BIP448: OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK, OP_INTERNALKEY.
     Bip448,
-}
-
-impl Target {
-    /// True for every target whose script is a tapscript leaf (BIP342):
-    /// x-only keys and OP_CHECKSIGADD multisig.
-    pub fn is_tapscript(&self) -> bool {
-        matches!(self, Target::Taproot | Target::Bip448)
-    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -124,8 +112,7 @@ pub enum Expression {
         operand: Box<Expression>,
         op: ByteOp,
     },
-    /// Nullary tapscript introspection (BIP448): pushes a value taken from
-    /// the spending context rather than from the witness.
+    /// BIP448 `templatehash` or `internalkey`, pushed from the spending context.
     IntrospectionExpression {
         loc: Location,
         op: IntrospectionOp,
@@ -170,18 +157,14 @@ pub enum UnaryMathOp {
 #[derive(Clone, Debug, PartialEq)]
 pub enum CheckSigOp {
     CheckSig,
-    /// BIP348 OP_CHECKSIGFROMSTACK: BIP340 verification over a message taken
-    /// from the stack. Its operand is always a `Factor::MessageSigFactor`.
+    /// BIP348; its operand is a `Factor::MessageSigFactor`.
     CheckSigFromStack,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum IntrospectionOp {
-    /// BIP446 OP_TEMPLATEHASH (0xce): the 32-byte template hash of the
-    /// spending transaction.
-    TemplateHash,
-    /// BIP349 OP_INTERNALKEY (0xcb): the 32-byte x-only taproot internal key.
-    InternalKey,
+    TemplateHash, // BIP446 OP_TEMPLATEHASH
+    InternalKey,  // BIP349 OP_INTERNALKEY
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,7 +196,7 @@ pub enum Factor {
         m: u32,
         n: Vec<Factor>,
     },
-    /// Operands of `checksigfromstack(sig, msg, pubkey)` (BIP348).
+    /// `checksigfromstack(sig, msg, pubkey)` (BIP348).
     MessageSigFactor {
         loc: Location,
         sig: Box<Expression>,
@@ -257,8 +240,7 @@ pub enum ErrorKind {
     DeclarationPathMismatch(String),
 
     // Build Errors
-    /// The source asks for an extension this build was compiled without
-    /// (`target bip448` needs the `bip448` cargo feature).
+    /// `target bip448` in a build without the `bip448` cargo feature.
     ExtensionDisabled(String),
 
     // Security Errors
