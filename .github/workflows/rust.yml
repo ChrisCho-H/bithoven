@@ -49,9 +49,11 @@ jobs:
       - name: Check Code Formatting (cargo fmt --check)
         run: cargo fmt -- --check
 
-      # 5. Standard Cargo Tests
+      # 5. Standard Cargo Tests, then again with the off-by-default bip448 feature
       - name: Run Cargo Tests
         run: cargo test
+      - name: Run Cargo Tests (bip448 feature)
+        run: cargo test --features bip448
 
       # 6. wasm-pack Tests for Node.js environment
       - name: Run wasm-pack Node.js Tests
