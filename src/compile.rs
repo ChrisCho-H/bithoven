@@ -5,13 +5,12 @@ use bitcoin::opcodes::all::{
 };
 
 use crate::ast::*;
+use crate::necessity::{contains_checksig, contains_variable};
 
-/// BIP448 tapscript opcodes, at the OP_SUCCESSx positions BIP448 assigns them
-/// (and bitcoin-inquisition's binana definitions use). rust-bitcoin 0.32 still
-/// names these bytes OP_RETURN_203 / _204 / _206.
-pub const OP_INTERNALKEY: u8 = 0xcb; // BIP349, redefines OP_SUCCESS203
-pub const OP_CHECKSIGFROMSTACK: u8 = 0xcc; // BIP348, redefines OP_SUCCESS204
-pub const OP_TEMPLATEHASH: u8 = 0xce; // BIP446, redefines OP_SUCCESS206
+// BIP448 opcodes; rust-bitcoin 0.32 still names them OP_RETURN_203/204/206.
+pub const OP_INTERNALKEY: u8 = 0xcb; // BIP349
+pub const OP_CHECKSIGFROMSTACK: u8 = 0xcc; // BIP348
+pub const OP_TEMPLATEHASH: u8 = 0xce; // BIP446
 
 /*
     1. Pure Push
@@ -340,22 +339,6 @@ pub fn push_locktime(script: &mut Vec<u8>, operand: i64, op: LocktimeOp) {
     }
 }
 
-/*
-    10. Introspection push (BIP448)
-    - Don't see the stack item.
-    - Push new single stack item taken from the spending context.
-*/
-
-// OP_TEMPLATEHASH and OP_INTERNALKEY
-pub fn push_introspection(script: &mut Vec<u8>, op: IntrospectionOp) {
-    let builder = bitcoin::script::Builder::new().push_opcode(bitcoin::Opcode::from(match op {
-        IntrospectionOp::TemplateHash => OP_TEMPLATEHASH,
-        IntrospectionOp::InternalKey => OP_INTERNALKEY,
-    }));
-
-    script.extend_from_slice(builder.as_bytes());
-}
-
 pub fn push_to_alt_stack(script: &mut Vec<u8>) {
     let builder = bitcoin::script::Builder::new().push_opcode(bitcoin::opcodes::all::OP_TOALTSTACK);
 
@@ -407,28 +390,6 @@ fn may_exceed_script_num(e: &Expression) -> bool {
         Expression::ByteExpression { operand, .. }
         | Expression::UnaryCryptoExpression { operand, .. } => may_exceed_script_num(operand),
         _ => false,
-    }
-}
-
-/// True when compiling `e` consumes a witness item, i.e. the subtree contains a
-/// variable. Such code reads the stack below its own result; anything else
-/// only pushes.
-fn reads_witness(e: &Expression) -> bool {
-    match e {
-        Expression::Variable(..) => true,
-        Expression::LogicalExpression { lhs, rhs, .. }
-        | Expression::CompareExpression { lhs, rhs, .. }
-        | Expression::BinaryMathExpression { lhs, rhs, .. } => {
-            reads_witness(lhs) || reads_witness(rhs)
-        }
-        Expression::UnaryMathExpression { operand, .. }
-        | Expression::UnaryCryptoExpression { operand, .. }
-        | Expression::ByteExpression { operand, .. } => reads_witness(operand),
-        Expression::CheckSigExpression { .. } => true,
-        Expression::NumberLiteral(..)
-        | Expression::BooleanLiteral(..)
-        | Expression::StringLiteral(..)
-        | Expression::IntrospectionExpression { .. } => false,
     }
 }
 
@@ -530,7 +491,7 @@ pub fn compile_expression(
             operand,
             op: _,
         } => {
-            compile_factor(bitcoin_script, *operand.to_owned(), declaration, target);
+            compile_factor(bitcoin_script, *operand.to_owned(), target);
             match *operand {
                 Factor::SingleSigFactor {
                     loc: _,
@@ -539,7 +500,18 @@ pub fn compile_expression(
                 } => {
                     push_checksig(bitcoin_script, CheckSigType::Single);
                 }
-                Factor::MessageSigFactor { .. } => {
+                // BIP348 pops <sig> <msg> <pubkey>, and the sig is already on top. A msg
+                // that reads the witness takes the alt-stack detour; one that only pushes
+                // skips it, so `templatehash` gives the canonical BIP448 leaf.
+                Factor::MessageSigFactor { msg, pubkey, .. } => {
+                    if contains_variable(&msg) || contains_checksig(&msg) {
+                        push_to_alt_stack(bitcoin_script);
+                        compile_expression(bitcoin_script, *msg, declaration, target);
+                        push_from_alt_stack(bitcoin_script);
+                    } else {
+                        compile_expression(bitcoin_script, *msg, declaration, target);
+                    }
+                    compile_expression(bitcoin_script, *pubkey, declaration, target);
                     push_checksig(bitcoin_script, CheckSigType::FromStack);
                 }
                 Factor::MultiSigFactor { loc: _, m: _, n: _ } => {
@@ -653,19 +625,15 @@ pub fn compile_expression(
         Expression::NumberLiteral(_loc, data) => {
             push_int(bitcoin_script, data);
         }
-        Expression::IntrospectionExpression { loc: _, op } => {
-            push_introspection(bitcoin_script, op);
-        }
+        Expression::IntrospectionExpression { loc: _, op } => bitcoin_script.push(match op {
+            IntrospectionOp::TemplateHash => OP_TEMPLATEHASH,
+            IntrospectionOp::InternalKey => OP_INTERNALKEY,
+        }),
         _ => (),
     }
 }
 
-pub fn compile_factor(
-    bitcoin_script: &mut Vec<u8>,
-    factor: Factor,
-    declaration: &[StackParam],
-    target: &Target,
-) {
+pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Target) {
     match factor {
         Factor::SingleSigFactor {
             loc: _,
@@ -680,12 +648,7 @@ pub fn compile_factor(
                 }
             }
             match *pubkey {
-                // A key literal, or BIP349 `internalkey` (OP_INTERNALKEY).
-                Expression::StringLiteral(..)
-                | Expression::IntrospectionExpression {
-                    op: IntrospectionOp::InternalKey,
-                    ..
-                } => {
+                Expression::StringLiteral(..) | Expression::IntrospectionExpression { .. } => {
                     compile_expression(bitcoin_script, *pubkey, &[], target);
                 }
                 _ => {
@@ -694,55 +657,15 @@ pub fn compile_factor(
                 }
             }
         }
-        // BIP348 wants <sig> <msg> <pubkey> with the key on top. The signature
-        // is a witness item, already on top of the stack at this point. When
-        // the message reads witness items, it goes through the same alt-stack
-        // detour every binary operator uses
-        // (`a OP_TOALTSTACK b OP_FROMALTSTACK OP_SWAP`), which leaves
-        // <sig> <msg>. A message with no variable in it (`templatehash`, a
-        // literal, a hash of literals) only pushes and never reads below its
-        // own result, so it lands above <sig> directly and the detour is
-        // skipped: `OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK` is the
-        // canonical BIP448 rebindable-signature leaf. The key is pushed last.
-        Factor::MessageSigFactor {
-            loc: _,
-            sig,
-            msg,
-            pubkey,
-        } => {
-            match *sig {
-                Expression::Variable(..) => (),
-                _ => {
-                    panic!("Signature should be from argument(stack).")
-                }
-            }
-            if reads_witness(&msg) {
-                push_to_alt_stack(bitcoin_script);
-                compile_expression(bitcoin_script, *msg, declaration, target);
-                push_from_alt_stack(bitcoin_script);
-            } else {
-                compile_expression(bitcoin_script, *msg, declaration, target);
-            }
-            match *pubkey {
-                Expression::StringLiteral(..)
-                | Expression::IntrospectionExpression {
-                    op: IntrospectionOp::InternalKey,
-                    ..
-                } => {
-                    compile_expression(bitcoin_script, *pubkey, &[], target);
-                }
-                _ => {
-                    panic!("Public key should be from string literal or internalkey.")
-                }
-            }
-        }
+        // Compiled by compile_expression, which has the declaration a message needs.
+        Factor::MessageSigFactor { .. } => (),
         Factor::MultiSigFactor { loc, m, n } => {
             match target {
                 Target::Taproot | Target::Bip448 => {
                     // push pubkey
                     for (i, e) in n.iter().enumerate() {
                         let data = e.to_owned();
-                        compile_factor(bitcoin_script, data, declaration, target);
+                        compile_factor(bitcoin_script, data, target);
                         push_checksig(
                             bitcoin_script,
                             // 1st key pushes OP_CHECKSIG
@@ -768,7 +691,7 @@ pub fn compile_factor(
                     // OP_CHECKMULTISIG requires the sig list in the same order of pubkeys.
                     for e in n.iter().rev() {
                         let data = e.to_owned();
-                        compile_factor(bitcoin_script, data, declaration, target);
+                        compile_factor(bitcoin_script, data, target);
                     }
                     // push n
                     push_int(bitcoin_script, num);

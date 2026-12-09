@@ -15,23 +15,11 @@
 //! If it is, the path can succeed without a valid signature and the program is
 //! rejected.
 //!
-//! # BIP448 (`target bip448`)
-//!
-//! A `Sig` atom stands for anything that binds the spend to someone's consent
-//! or to a fixed transaction, so an attacker cannot make it true. Under BIP448
-//! that is, besides `checksig`:
-//!
-//!   * `checksigfromstack(sig, templatehash, key)`: a BIP340 signature over
-//!     the template hash of the spending transaction, i.e. a rebindable
-//!     transaction signature;
-//!   * `templatehash == "<32-byte literal>"`: an OP_TEMPLATEHASH commitment,
-//!     which fixes the spending transaction's outputs, sequences, version and
-//!     locktime (BIP446). Anyone may broadcast it, but nobody can redirect it.
-//!
-//! A `checksigfromstack` over any other message (a witness value, a hash, a
-//! literal) verifies an attestation, not this spend: a signature over that
-//! message can be replayed into any transaction. It is therefore modelled as a
-//! `Free` atom and cannot by itself gate a path.
+//! Under `target bip448`, `checksigfromstack(sig, templatehash, key)` (a
+//! signature over the spending transaction) and `templatehash == "<literal>"` (a
+//! commitment to it) are `Sig` atoms too. A `checksigfromstack` over any other
+//! message checks an attestation that can be replayed into any transaction, so
+//! it is a `Free` atom.
 
 use std::collections::HashMap;
 
@@ -176,26 +164,16 @@ impl Translator {
     /// atom) is conservatively rejected rather than trusted.
     fn translate(&mut self, e: &Expression) -> Formula {
         match e {
+            Expression::CheckSigExpression { operand, .. } if is_unbound_csfs(operand) => {
+                Formula::Free(self.fresh_free())
+            }
             // A checksig yields exactly one Sig atom regardless of whether its
             // factor is single- or multi-sig. An m-of-n check is a single atom.
-            Expression::CheckSigExpression {
-                loc,
-                op: CheckSigOp::CheckSigFromStack,
-                operand,
-            } => {
-                if csfs_over_template_hash(operand) {
-                    Formula::Sig(self.sig_for(loc))
-                } else {
-                    Formula::Free(self.fresh_free())
-                }
-            }
             Expression::CheckSigExpression { loc, .. } => Formula::Sig(self.sig_for(loc)),
-            // OP_TEMPLATEHASH commitment to a fixed transaction. `!=` is the
-            // negation of the same atom, so `templatehash != <H>` is attacker-
-            // satisfiable and rejected exactly like `!checksig(..)`.
+            // A template commitment; `!=` negates it, like `!checksig(..)`.
             Expression::CompareExpression { loc, lhs, op, rhs }
                 if matches!(op, BinaryCompareOp::Equal | BinaryCompareOp::NotEqual)
-                    && is_template_commitment(lhs, rhs) =>
+                    && template_commitment(lhs, rhs).is_some() =>
             {
                 let atom = Formula::Sig(self.sig_for(loc));
                 if matches!(op, BinaryCompareOp::Equal) {
@@ -287,29 +265,29 @@ impl Translator {
     }
 }
 
-/// `checksigfromstack(sig, templatehash, key)`: the message is the template
-/// hash itself, so the signature commits to the spending transaction.
-fn csfs_over_template_hash(f: &Factor) -> bool {
-    matches!(
-        f,
-        Factor::MessageSigFactor { msg, .. }
-            if matches!(**msg, Expression::IntrospectionExpression { op: IntrospectionOp::TemplateHash, .. })
-    )
+fn is_template_hash(e: &Expression) -> bool {
+    matches!(e, Expression::IntrospectionExpression { op, .. } if *op == IntrospectionOp::TemplateHash)
 }
 
-/// `templatehash` compared with a byte-string literal, on either side.
-fn is_template_commitment(lhs: &Expression, rhs: &Expression) -> bool {
-    let is_th = |e: &Expression| {
-        matches!(
-            e,
-            Expression::IntrospectionExpression {
-                op: IntrospectionOp::TemplateHash,
-                ..
-            }
-        )
-    };
-    let is_lit = |e: &Expression| matches!(e, Expression::StringLiteral(..));
-    (is_th(lhs) && is_lit(rhs)) || (is_th(rhs) && is_lit(lhs))
+/// A `checksigfromstack` over a message other than `templatehash`.
+fn is_unbound_csfs(f: &Factor) -> bool {
+    matches!(f, Factor::MessageSigFactor { msg, .. } if !is_template_hash(msg))
+}
+
+/// The string literal that `templatehash` is compared with, on either side.
+pub(crate) fn template_commitment<'a>(
+    lhs: &'a Expression,
+    rhs: &'a Expression,
+) -> Option<(&'a Location, &'a String)> {
+    match (lhs, rhs) {
+        (Expression::StringLiteral(loc, val), other)
+        | (other, Expression::StringLiteral(loc, val))
+            if is_template_hash(other) =>
+        {
+            Some((loc, val))
+        }
+        _ => None,
+    }
 }
 
 fn is_bool_literal(e: &Expression) -> Option<bool> {
@@ -381,7 +359,7 @@ fn eval_bool(e: &Expression) -> Option<bool> {
 }
 
 /// Does the expression subtree contain a `CheckSigExpression`?
-fn contains_checksig(e: &Expression) -> bool {
+pub(crate) fn contains_checksig(e: &Expression) -> bool {
     match e {
         Expression::CheckSigExpression { .. } => true,
         Expression::Variable(..)
@@ -401,7 +379,7 @@ fn contains_checksig(e: &Expression) -> bool {
 }
 
 /// Does the expression subtree contain a `Variable`?
-fn contains_variable(e: &Expression) -> bool {
+pub(crate) fn contains_variable(e: &Expression) -> bool {
     match e {
         Expression::Variable(..) => true,
         Expression::CheckSigExpression { .. }
@@ -579,16 +557,11 @@ fn path_has_checksig(path: &Path) -> bool {
         || contains_checksig(&path.ret)
 }
 
-/// Does the path contain a `checksigfromstack` whose message is not
-/// `templatehash`? Used only to explain a rejection.
+/// Does the path hold a `checksigfromstack` over a message other than `templatehash`?
 fn path_has_unbound_csfs(path: &Path) -> bool {
     fn has(e: &Expression) -> bool {
         match e {
-            Expression::CheckSigExpression {
-                op: CheckSigOp::CheckSigFromStack,
-                operand,
-                ..
-            } => !csfs_over_template_hash(operand),
+            Expression::CheckSigExpression { operand, .. } => is_unbound_csfs(operand),
             Expression::LogicalExpression { lhs, rhs, .. }
             | Expression::CompareExpression { lhs, rhs, .. }
             | Expression::BinaryMathExpression { lhs, rhs, .. } => has(lhs) || has(rhs),
@@ -683,11 +656,7 @@ pub fn check_necessity(ast: &Vec<Statement>) -> Result<(), CompileError> {
                 ErrorKind::UselessSig(format!(
                     "A checksig is present on {} but it does not gate the spend: the return at line {}:{} can succeed without a valid signature.{}",
                     desc, path.ret_loc.line, path.ret_loc.column,
-                    if path_has_unbound_csfs(path) {
-                        " A checksigfromstack only binds a spend when its message is templatehash; over any other message it verifies an attestation that can be replayed into any transaction, so pair it with a checksig."
-                    } else {
-                        ""
-                    },
+                    if path_has_unbound_csfs(path) { " A checksigfromstack only binds a spend when its message is templatehash; over any other message it verifies an attestation that can be replayed into any transaction, so pair it with a checksig." } else { "" },
                 ))
             } else {
                 ErrorKind::NoSigRequired(format!(

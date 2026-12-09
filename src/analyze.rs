@@ -69,17 +69,8 @@ pub fn analyze(
     input: Vec<Vec<StackParam>>,
     target: &Target,
 ) -> Result<(), CompileError> {
-    // --- Structural well-formedness (w1)-(w3) FIRST -----------------------
-    // Every `if` has an `else`, no statement follows an `if`/`else`, and every
-    // terminating path ends in a `return`. We run this before the w4 count
-    // check so that a structural defect (e.g. a body with no `return`, or an
-    // empty body) is reported as `NoReturn`/`UnreachableCode` — the cause the
-    // paper's flow analysis describes — rather than being shadowed by the
-    // count check reporting `DeclarationPathMismatch("0 paths ...")`. It also
-    // guarantees the AST is non-empty before anything unwraps `ast.last()`.
-    // The BIP448 extension pack is a build-time opt-in (cargo feature
-    // `bip448`, off by default), on top of the source-level opt-in
-    // (`target bip448`). A default build compiles for today's consensus only.
+    // BIP448 is opt-in at build time too: a default build compiles for today's
+    // consensus only.
     if matches!(target, Target::Bip448) && !cfg!(feature = "bip448") {
         return Err(CompileError {
             loc: Location {
@@ -95,10 +86,18 @@ pub fn analyze(
         });
     }
 
+    // --- Structural well-formedness (w1)-(w3) FIRST -----------------------
+    // Every `if` has an `else`, no statement follows an `if`/`else`, and every
+    // terminating path ends in a `return`. We run this before the w4 count
+    // check so that a structural defect (e.g. a body with no `return`, or an
+    // empty body) is reported as `NoReturn`/`UnreachableCode` — the cause the
+    // paper's flow analysis describes — rather than being shadowed by the
+    // count check reporting `DeclarationPathMismatch("0 paths ...")`. It also
+    // guarantees the AST is non-empty before anything unwraps `ast.last()`.
     check_flow(ast)?;
 
-    // BIP448 opcodes exist only in tapscript under `target bip448`. Checked
-    // before anything else looks at them, so no later stage has to.
+    // Before anything looks at an expression, so later checks may assume
+    // `target bip448` wherever they meet a BIP448 opcode.
     check_target_opcodes(ast, target)?;
 
     // --- Well-formedness condition (w4) -----------------------------------
@@ -661,13 +660,9 @@ pub fn check_variable(
 
                 return Ok(());
             }
-            // Consumption order follows the emitted stack order: the signature
-            // (a witness item) first, then anything the message reads.
+            // The sig is on top of the stack, so it is consumed before the message.
             Factor::MessageSigFactor {
-                loc: _,
-                sig,
-                msg,
-                pubkey,
+                sig, msg, pubkey, ..
             } => {
                 check_variable(&sig, symbol_table)?;
                 check_variable(&msg, symbol_table)?;
@@ -782,13 +777,8 @@ pub fn check_type(
 
                 return Ok(());
             }
-            // T-Factor-CSFS: `sig : sig`, `msg : string`, and a key that is a
-            // valid x-only literal or `internalkey`.
             Factor::MessageSigFactor {
-                loc: _,
-                sig,
-                msg,
-                pubkey,
+                sig, msg, pubkey, ..
             } => {
                 check_type_string(msg, symbol_table, target)?;
                 check_type_sig_pubkey(sig, pubkey, symbol_table, target)
@@ -805,12 +795,19 @@ pub fn check_type(
             check_type_boolean(rhs, symbol_table, target)
         }
         Expression::CompareExpression { loc, lhs, op, rhs } => {
+            // templatehash is 32 bytes, so a literal of any other length never equals it.
+            if let Some((loc, val)) = crate::necessity::template_commitment(lhs, rhs) {
+                if !hex::decode(val).is_ok_and(|bytes| bytes.len() == 32) {
+                    return Err(CompileError {
+                        loc: loc.to_owned(),
+                        kind: ErrorKind::InvalidOperation(format!(
+                            "templatehash is a 32-byte hash, so it can only be compared to a 32-byte hex literal but: {:?}.",
+                            val
+                        )),
+                    });
+                }
+            }
             // compare string/signature to string/signature
-            // A template hash is exactly 32 bytes, so comparing it to a literal of
-            // any other length can never be equal: a `never-true` condition
-            // caught at compile time, like an off-curve key.
-            check_template_hash_literal(lhs, rhs)?;
-            check_template_hash_literal(rhs, lhs)?;
             if check_type_string(&lhs, symbol_table, target).is_ok()
                 && check_type_string(&rhs, symbol_table, target).is_ok()
             {
@@ -913,121 +910,71 @@ pub fn check_type(
         Expression::IntrospectionExpression {
             loc,
             op: IntrospectionOp::InternalKey,
-        } => Err(internal_key_misuse(loc)),
+        } => Err(CompileError {
+            loc: loc.to_owned(),
+            kind: ErrorKind::InvalidOperation(
+                "internalkey is a public key: it can only be the key operand of checksig or checksigfromstack.".to_string(),
+            ),
+        }),
         _ => Ok(()),
     }
 }
 
-/// `internalkey` has the `pubkey` type: it may only appear where a public key
-/// literal could, as the key of a `checksig` or `checksigfromstack`.
-fn internal_key_misuse(loc: &Location) -> CompileError {
-    CompileError {
-        loc: loc.to_owned(),
-        kind: ErrorKind::InvalidOperation(
-            "internalkey is a public key: it can only be the key operand of checksig or checksigfromstack."
-                .to_string(),
-        ),
-    }
-}
-
-/// When `this` is `templatehash` and `other` a string literal, the literal must
-/// be the 32 bytes OP_TEMPLATEHASH pushes (BIP446).
-fn check_template_hash_literal(this: &Expression, other: &Expression) -> Result<(), CompileError> {
-    if let (
-        Expression::IntrospectionExpression {
-            op: IntrospectionOp::TemplateHash,
-            ..
-        },
-        Expression::StringLiteral(loc, val),
-    ) = (this, other)
-    {
-        match hex::decode(val) {
-            Ok(bytes) if bytes.len() == 32 => Ok(()),
-            _ => Err(CompileError {
-                loc: loc.to_owned(),
-                kind: ErrorKind::InvalidOperation(format!(
-                    "templatehash is a 32-byte hash, so it can only be compared to a 32-byte hex literal but: {:?}.",
-                    val
-                )),
-            }),
-        }
-    } else {
-        Ok(())
-    }
-}
-
-/// Reject BIP448 opcodes outside `pragma bithoven target bip448;`.
-///
-/// Under `legacy` and `segwit` the three bytes are invalid opcodes. Under plain
-/// `taproot` they are OP_SUCCESS203/204/206, which make the whole tapscript
-/// succeed unconditionally: an anyone-can-spend output, the `unbound-txid`
-/// defect in its most extreme form. They are therefore only emitted when the
-/// author has opted into the BIP448 rules.
-pub fn check_target_opcodes(ast: &Vec<Statement>, target: &Target) -> Result<(), CompileError> {
+/// Refuses BIP448 opcodes outside `target bip448`: under legacy and segwit they
+/// are invalid, under taproot they are OP_SUCCESSx, which make the output
+/// spendable by anyone.
+pub fn check_target_opcodes(ast: &[Statement], target: &Target) -> Result<(), CompileError> {
     if matches!(target, Target::Bip448) {
         return Ok(());
     }
-    fn opcode_name(e: &Expression) -> Option<(&'static str, Location)> {
+    fn expr(e: &Expression) -> Option<(&'static str, &Location)> {
         match e {
             Expression::IntrospectionExpression { loc, op } => Some((
                 match op {
                     IntrospectionOp::TemplateHash => "templatehash (OP_TEMPLATEHASH, BIP446)",
                     IntrospectionOp::InternalKey => "internalkey (OP_INTERNALKEY, BIP349)",
                 },
-                loc.clone(),
+                loc,
             )),
             Expression::CheckSigExpression {
                 loc,
                 op: CheckSigOp::CheckSigFromStack,
                 ..
-            } => Some((
-                "checksigfromstack (OP_CHECKSIGFROMSTACK, BIP348)",
-                loc.clone(),
-            )),
-            _ => None,
-        }
-    }
-    fn walk(e: &Expression) -> Option<(&'static str, Location)> {
-        if let Some(found) = opcode_name(e) {
-            return Some(found);
-        }
-        match e {
+            } => Some(("checksigfromstack (OP_CHECKSIGFROMSTACK, BIP348)", loc)),
+            Expression::CheckSigExpression { operand, .. } => factor(operand),
             Expression::LogicalExpression { lhs, rhs, .. }
             | Expression::CompareExpression { lhs, rhs, .. }
-            | Expression::BinaryMathExpression { lhs, rhs, .. } => walk(lhs).or_else(|| walk(rhs)),
+            | Expression::BinaryMathExpression { lhs, rhs, .. } => expr(lhs).or_else(|| expr(rhs)),
             Expression::UnaryMathExpression { operand, .. }
             | Expression::UnaryCryptoExpression { operand, .. }
-            | Expression::ByteExpression { operand, .. } => walk(operand),
-            Expression::CheckSigExpression { operand, .. } => walk_factor(operand),
+            | Expression::ByteExpression { operand, .. } => expr(operand),
             _ => None,
         }
     }
-    fn walk_factor(f: &Factor) -> Option<(&'static str, Location)> {
+    fn factor(f: &Factor) -> Option<(&'static str, &Location)> {
         match f {
-            Factor::SingleSigFactor { sig, pubkey, .. } => walk(sig).or_else(|| walk(pubkey)),
-            Factor::MultiSigFactor { n, .. } => n.iter().find_map(walk_factor),
-            Factor::MessageSigFactor {
-                sig, msg, pubkey, ..
-            } => walk(sig).or_else(|| walk(msg)).or_else(|| walk(pubkey)),
+            Factor::SingleSigFactor { sig, pubkey, .. } => expr(sig).or_else(|| expr(pubkey)),
+            Factor::MultiSigFactor { n, .. } => n.iter().find_map(factor),
+            Factor::MessageSigFactor { .. } => None, // reported as its checksigfromstack
         }
     }
-    fn walk_stmts(stmts: &Vec<Statement>) -> Option<(&'static str, Location)> {
-        stmts.iter().find_map(|stmt| match stmt {
-            Statement::VerifyStatement(_, e) | Statement::ExpressionStatement(_, e) => walk(e),
+    fn stmts(ast: &[Statement]) -> Option<(&'static str, &Location)> {
+        ast.iter().find_map(|stmt| match stmt {
+            Statement::VerifyStatement(_, e) | Statement::ExpressionStatement(_, e) => expr(e),
             Statement::IfStatement {
                 condition_expr,
                 if_block,
                 else_block,
                 ..
-            } => walk(condition_expr)
-                .or_else(|| walk_stmts(if_block))
-                .or_else(|| else_block.as_ref().and_then(walk_stmts)),
+            } => expr(condition_expr)
+                .or_else(|| stmts(if_block))
+                .or_else(|| else_block.as_deref().and_then(stmts)),
             Statement::LocktimeStatement { .. } => None,
         })
     }
-    match walk_stmts(ast) {
+    match stmts(ast) {
         Some((name, loc)) => Err(CompileError {
-            loc,
+            loc: loc.to_owned(),
             kind: ErrorKind::InvalidOperation(format!(
                 "{} is a BIP448 tapscript opcode and requires `pragma bithoven target bip448;` (in a build with the `bip448` feature). Under {:?} it is {}.",
                 name,
@@ -1071,6 +1018,7 @@ pub fn check_type_numeric(
         Expression::StringLiteral(loc, ..) => Err(not_num(loc)),
         // A boolean literal is not a number: `true + 1` is a type error.
         Expression::BooleanLiteral(loc, ..) => Err(not_num(loc)),
+        Expression::IntrospectionExpression { loc, .. } => Err(not_num(loc)),
 
         // --- expressions that evaluate to bool ----------------------------
         // These used to be admitted here (via `check_type`), which is what let
@@ -1105,9 +1053,6 @@ pub fn check_type_numeric(
             }
             check_type_numeric(&operand, symbol_table, target)
         }
-
-        // `templatehash` is a byte string and `internalkey` a key.
-        Expression::IntrospectionExpression { loc, .. } => Err(not_num(loc)),
 
         // The only remaining variant, and the only one that is trivially a num.
         Expression::NumberLiteral(..) => Ok(()),
@@ -1193,17 +1138,8 @@ pub fn check_type_string(
         Expression::UnaryCryptoExpression { operand, .. } => {
             check_type_crypto_operand(&operand, symbol_table, target)
         }
-
-        // OP_TEMPLATEHASH pushes a 32-byte string; `internalkey` is a key, not
-        // a general string.
-        Expression::IntrospectionExpression {
-            op: IntrospectionOp::TemplateHash,
-            ..
-        } => Ok(()),
-        Expression::IntrospectionExpression {
-            loc,
-            op: IntrospectionOp::InternalKey,
-        } => Err(internal_key_misuse(&loc)),
+        // `templatehash` is a 32-byte string; check_type refuses `internalkey`.
+        Expression::IntrospectionExpression { .. } => check_type(expression, symbol_table, target),
 
         // For variable, look up symbol table.
         // STRICT TYPING: Only `Type::String` is admissible in a byte-string context.
@@ -1327,10 +1263,8 @@ pub fn check_type_sig_pubkey(
     // contract type-check and then fail consensus at spend time (e.g. a 33-byte
     // key under tapscript's OP_CHECKSIGADD, which requires x-only).
     match pubkey {
-        // BIP349: OP_INTERNALKEY pushes the output's own x-only internal key.
-        // It is fixed by the output being spent, never by the spender, so it
-        // cannot introduce `uncertain-sig`. Target gating has already
-        // guaranteed `bip448` here.
+        // BIP349: the output's own internal key, fixed by the output, not the
+        // witness. `check_target_opcodes` has ensured `target bip448`.
         Expression::IntrospectionExpression {
             op: IntrospectionOp::InternalKey,
             ..

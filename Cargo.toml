@@ -24,13 +24,8 @@ exclude = [
 ]
 
 [features]
-default = []
-# BIP448 extension pack: OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK, OP_INTERNALKEY
-# under `pragma bithoven target bip448;`. Off by default: BIP448 is not active
-# on mainnet, so a default build accepts only scripts valid under today's
-# consensus and refuses `target bip448` outright. Enable it where those opcodes
-# are enforced: an emulating co-signer (e.g. a Bark/shepherd engine) or
-# bitcoin-inquisition signet.
+# `target bip448` (OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK, OP_INTERNALKEY). Off by
+# default: BIP448 is not active on mainnet.
 bip448 = []
 
 [lib]
