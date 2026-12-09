@@ -131,7 +131,7 @@ pub fn compile_program(source: String) -> Result<BithovenOutput, CompileError> {
     )?;
 
     // Compile
-    let script = compile(utxo.output_script.clone(), &utxo.pragma.target);
+    let script = compile(utxo.output_script, &utxo.input_stack, &utxo.pragma.target);
 
     Ok(BithovenOutput::new(
         bitcoin::Script::from_bytes(&script).to_asm_string(),
