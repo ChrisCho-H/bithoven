@@ -100,8 +100,7 @@ mod tests {
         ] {
             assert_eq!(compile("bip448", decls, body).unwrap().asm(), expand(asm), "{body}");
         }
-        // The contracts in example/bip448. A message from the witness is swapped
-        // under the signature.
+        // The contracts in example/bip448.
         for (file, asm) in [
             ("rebindable", "OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK"),
             (
@@ -110,7 +109,7 @@ mod tests {
             ),
             (
                 "oracle_attestation",
-                "OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP <K2> OP_CHECKSIGFROMSTACK OP_VERIFY OP_INTERNALKEY OP_CHECKSIG",
+                "OP_PUSHBYTES_20 6d617463682034323a20616c6963652077696e73 <K2> OP_CHECKSIGFROMSTACK OP_VERIFY <K> OP_CHECKSIG",
             ),
         ] {
             let source = std::fs::read_to_string(format!("example/bip448/{file}.bithoven"));
