@@ -1,6 +1,7 @@
 mod analyze;
 mod analyze_test;
 mod ast;
+mod bip448;
 mod bip448_test;
 mod compile;
 mod examples_test;
@@ -123,6 +124,9 @@ fn parse(source: String) -> Result<Bithoven, CompileError> {
 pub fn compile_program(source: String) -> Result<BithovenOutput, CompileError> {
     // Parse
     let utxo: Bithoven = parse(source)?;
+
+    // BIP448 opcodes need `target bip448`, which needs the `bip448` feature.
+    bip448::check(&utxo.output_script, &utxo.pragma.target)?;
 
     // Analyze
     analyze(

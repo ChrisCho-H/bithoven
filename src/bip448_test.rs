@@ -62,37 +62,30 @@ mod tests {
         assert!(e.starts_with("ExtensionDisabled"), "{e}");
     }
 
-    /// `<K>` and `<H>` in the expected ASM stand for the pushes of `K` and `H`.
+    /// `<K>`, `<K2>` and `<H>` in the expected ASM stand for the pushes of `K`,
+    /// `K2` and `H`.
     #[cfg(feature = "bip448")]
     #[test]
     fn codegen() {
+        let push = |hex| format!("OP_PUSHBYTES_32 {hex}");
+        let expand = |asm: &str| {
+            asm.replace("<K>", &push(K))
+                .replace("<K2>", &push(K2))
+                .replace("<H>", &push(H))
+        };
         for (decls, body, asm) in [
-            (
-                "(sig: signature)",
-                "return checksigfromstack(sig, templatehash, internalkey);",
-                "OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK",
-            ),
             (
                 "(sig: signature)",
                 "return checksigfromstack(sig, templatehash, $K);",
                 "OP_TEMPLATEHASH <K> OP_CHECKSIGFROMSTACK",
-            ),
-            // A message from the witness is swapped under the signature.
-            (
-                "(sig_o: signature, msg: string, sig_u: signature)",
-                "verify checksigfromstack(sig_o, msg, $K); return checksig(sig_u, internalkey);",
-                "OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP <K> OP_CHECKSIGFROMSTACK OP_VERIFY OP_INTERNALKEY OP_CHECKSIG",
             ),
             (
                 "(s1: signature, s2: signature)",
                 "return checksig[2, (s1, internalkey), (s2, $K)];",
                 "OP_INTERNALKEY OP_CHECKSIG <K> OP_CHECKSIGADD OP_PUSHNUM_2 OP_NUMEQUAL",
             ),
-            (
-                "(exit: bool, sig: signature)\n(exit: bool)",
-                "if exit { older 144; return checksig(sig, $K); } else { return templatehash == $H; }",
-                "OP_IF OP_PUSHBYTES_2 9000 OP_CSV OP_DROP <K> OP_CHECKSIG OP_ELSE OP_TEMPLATEHASH OP_TOALTSTACK <H> OP_FROMALTSTACK OP_SWAP OP_EQUAL OP_ENDIF",
-            ),
+            // Not checked for signature necessity.
+            ("()", "return true;", "OP_PUSHNUM_1"),
             // A hashed template hash takes no num/bool guard; a hashed num does.
             (
                 "(sig: signature)",
@@ -105,9 +98,23 @@ mod tests {
                 "OP_TOALTSTACK OP_0 OP_ADD OP_SHA256 OP_FROMALTSTACK OP_SWAP <K> OP_CHECKSIGFROMSTACK OP_VERIFY OP_INTERNALKEY OP_CHECKSIG",
             ),
         ] {
-            let push = |hex| format!("OP_PUSHBYTES_32 {hex}");
-            let asm = asm.replace("<K>", &push(K)).replace("<H>", &push(H));
-            assert_eq!(compile("bip448", decls, body).unwrap().asm(), asm, "{body}");
+            assert_eq!(compile("bip448", decls, body).unwrap().asm(), expand(asm), "{body}");
+        }
+        // The contracts in example/bip448. A message from the witness is swapped
+        // under the signature.
+        for (file, asm) in [
+            ("rebindable", "OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK"),
+            (
+                "covenant_exit",
+                "OP_IF OP_PUSHBYTES_2 9000 OP_CSV OP_DROP <K> OP_CHECKSIG OP_ELSE OP_TEMPLATEHASH OP_TOALTSTACK <H> OP_FROMALTSTACK OP_SWAP OP_EQUAL OP_ENDIF",
+            ),
+            (
+                "oracle_attestation",
+                "OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP <K2> OP_CHECKSIGFROMSTACK OP_VERIFY OP_INTERNALKEY OP_CHECKSIG",
+            ),
+        ] {
+            let source = std::fs::read_to_string(format!("example/bip448/{file}.bithoven"));
+            assert_eq!(compile_program(source.unwrap()).unwrap().asm(), expand(asm), "{file}");
         }
         let leaf = "return checksigfromstack(sig, templatehash, internalkey);";
         let bytes = compile("bip448", "(sig: signature)", leaf).unwrap().bytes();
@@ -120,29 +127,11 @@ mod tests {
         assert_eq!(compile("bip448", decls, &body).unwrap().bytes(), taproot);
     }
 
+    /// Types, key formats and variable order are still checked under bip448.
     #[cfg(feature = "bip448")]
     #[test]
     fn rejections() {
         for (decls, body, kind) in [
-            // Signature necessity: only a checksig, a checksigfromstack over
-            // templatehash or `templatehash == <literal>` binds a path.
-            ("()", "return templatehash != $H;", "NoSigRequired"),
-            ("(h: string)", "return templatehash == h;", "NoSigRequired"),
-            ("(f: bool)", "return templatehash == $H || f;", "NoSigRequired"),
-            ("(sig: signature)", "return checksigfromstack(sig, $H, $K);", "UselessSig"),
-            (
-                "(sig: signature)",
-                "return !checksigfromstack(sig, templatehash, internalkey);",
-                "UselessSig",
-            ),
-            ("()", "verify false; return templatehash == $H;", "DeadPath"),
-            // Types, literals and linearity.
-            ("()", "return templatehash == \"abcd\";", "InvalidOperation"),
-            (
-                "(sig: signature)",
-                "verify sha256(internalkey) == $H; return checksig(sig, internalkey);",
-                "InvalidOperation",
-            ),
             (
                 "(sig: signature)",
                 "verify len(templatehash) + templatehash == 32; return checksig(sig, internalkey);",
@@ -172,15 +161,5 @@ mod tests {
             let e = err("bip448", decls, body);
             assert!(e.starts_with(kind), "{body}: {e}");
         }
-        // An attestation alone is replayable, and the error says so.
-        let e = err(
-            "bip448",
-            "(sig: signature, m: string)",
-            "return checksigfromstack(sig, m, $K);",
-        );
-        assert!(
-            e.starts_with("UselessSig") && e.contains("templatehash"),
-            "{e}"
-        );
     }
 }

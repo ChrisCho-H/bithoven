@@ -163,10 +163,12 @@ Names in parentheses are defect classes from BSHunter (Zheng et al., ICSE 2023),
 | Syntax | Opcode | Type |
 |---|---|---|
 | `templatehash` | `OP_TEMPLATEHASH` (BIP446) | 32-byte `string` |
-| `internalkey` | `OP_INTERNALKEY` (BIP349) | public key, only as a `checksig`/`checksigfromstack` key |
+| `internalkey` | `OP_INTERNALKEY` (BIP349) | 32-byte `string`, or a `checksig`/`checksigfromstack` key |
 | `checksigfromstack(sig, msg, key)` | `OP_CHECKSIGFROMSTACK` (BIP348) | `bool` |
 
-Under `pragma bithoven target bip448;`, `return checksigfromstack(sig, templatehash, internalkey);` compiles to `OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK`. Besides `checksig`, a path is bound by `checksigfromstack(sig, templatehash, key)` (a rebindable signature) or by `templatehash == "<32-byte hex>"` (a commitment to the spending transaction). A `checksigfromstack` over any other message is an attestation that could be replayed into any transaction, so it cannot gate a path by itself (`UselessSig`).
+Under `pragma bithoven target bip448;`, `return checksigfromstack(sig, templatehash, internalkey);` compiles to `OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK`. See [`example/bip448`](example/bip448) for a rebindable signature, a template covenant and an oracle attestation.
+
+**Not checked for signature necessity.** Types, key formats and variable order are still checked, but the signature-necessity analysis does not model these opcodes and is skipped under `target bip448`, so even `return true;` compiles. Bind every path yourself with a `checksig`, a `checksigfromstack` over `templatehash`, or `templatehash == "<32-byte hex>"`. A `checksigfromstack` over any other message is an attestation that can be replayed into any transaction.
 
 ## 📖 Examples Gallery
 
