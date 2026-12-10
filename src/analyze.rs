@@ -133,7 +133,10 @@ pub fn analyze(
     // Enforce the signature-necessity invariant on every execution path.
     // Runs after well-formedness (so path totality is established first) and
     // before the unused-variable loop.
-    crate::necessity::check_necessity(ast)?;
+    // Not for the experimental `target bip448`, whose opcodes it does not model.
+    if !matches!(target, Target::Bip448) {
+        crate::necessity::check_necessity(ast)?;
+    }
 
     // Check unused variable at last.
     for (i, stack) in input.iter().enumerate() {
@@ -639,6 +642,14 @@ pub fn check_variable(
 
                 return Ok(());
             }
+            // The sig is on top of the stack, so it is consumed before the message.
+            Factor::MessageSigFactor {
+                sig, msg, pubkey, ..
+            } => {
+                check_variable(&sig, symbol_table)?;
+                check_variable(&msg, symbol_table)?;
+                check_variable(&pubkey, symbol_table)
+            }
         },
         Expression::UnaryCryptoExpression {
             loc: _,
@@ -747,6 +758,12 @@ pub fn check_type(
                 }
 
                 return Ok(());
+            }
+            Factor::MessageSigFactor {
+                sig, msg, pubkey, ..
+            } => {
+                check_type_string(msg, symbol_table, target)?;
+                check_type_sig_pubkey(sig, pubkey, symbol_table, target)
             }
         },
         Expression::LogicalExpression {
@@ -892,6 +909,7 @@ pub fn check_type_numeric(
         Expression::StringLiteral(loc, ..) => Err(not_num(loc)),
         // A boolean literal is not a number: `true + 1` is a type error.
         Expression::BooleanLiteral(loc, ..) => Err(not_num(loc)),
+        Expression::IntrospectionExpression { loc, .. } => Err(not_num(loc)),
 
         // --- expressions that evaluate to bool ----------------------------
         // These used to be admitted here (via `check_type`), which is what let
@@ -1011,6 +1029,8 @@ pub fn check_type_string(
         Expression::UnaryCryptoExpression { operand, .. } => {
             check_type_crypto_operand(&operand, symbol_table, target)
         }
+        // `templatehash` and `internalkey` push 32 bytes.
+        Expression::IntrospectionExpression { .. } => Ok(()),
 
         // For variable, look up symbol table.
         // STRICT TYPING: Only `Type::String` is admissible in a byte-string context.
@@ -1134,6 +1154,11 @@ pub fn check_type_sig_pubkey(
     // contract type-check and then fail consensus at spend time (e.g. a 33-byte
     // key under tapscript's OP_CHECKSIGADD, which requires x-only).
     match pubkey {
+        // BIP349: the output's own internal key (only under `target bip448`).
+        Expression::IntrospectionExpression {
+            op: IntrospectionOp::InternalKey,
+            ..
+        } => Ok(()),
         Expression::StringLiteral(loc, data) => {
             // The encoding demanded by the active target, used for the error
             // message when validation fails.
@@ -1142,7 +1167,7 @@ pub fn check_type_sig_pubkey(
                     "legacy/segwit",
                     "a 33-byte compressed public key (prefix 02/03)",
                 ),
-                Target::Taproot => ("taproot", "a 32-byte x-only public key"),
+                Target::Taproot | Target::Bip448 => ("taproot", "a 32-byte x-only public key"),
             };
 
             let malformed = |detail: String| CompileError {
@@ -1170,7 +1195,7 @@ pub fn check_type_sig_pubkey(
                         && bitcoin::PublicKey::from_slice(&pubkey_bytes).is_ok()
                 }
                 // x-only: exactly 32 bytes and a valid point.
-                Target::Taproot => {
+                Target::Taproot | Target::Bip448 => {
                     pubkey_bytes.len() == 32
                         && bitcoin::XOnlyPublicKey::from_slice(&pubkey_bytes).is_ok()
                 }
@@ -1181,7 +1206,7 @@ pub fn check_type_sig_pubkey(
             // manuscript's example (a valid 33-byte encoding whose point is not
             // on secp256k1) quotes the third message.
             let expected_len = match target {
-                Target::Taproot => 32,
+                Target::Taproot | Target::Bip448 => 32,
                 _ => 33,
             };
             if pubkey_bytes.len() != expected_len {

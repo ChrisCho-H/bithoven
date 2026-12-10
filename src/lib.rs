@@ -1,6 +1,8 @@
 mod analyze;
 mod analyze_test;
 mod ast;
+mod bip448;
+mod bip448_test;
 mod compile;
 mod examples_test;
 mod necessity;
@@ -123,6 +125,9 @@ pub fn compile_program(source: String) -> Result<BithovenOutput, CompileError> {
     // Parse
     let utxo: Bithoven = parse(source)?;
 
+    // BIP448 opcodes need `target bip448`, which needs the `bip448` feature.
+    bip448::check(&utxo.output_script, &utxo.pragma.target)?;
+
     // Analyze
     analyze(
         &utxo.output_script,
@@ -134,7 +139,12 @@ pub fn compile_program(source: String) -> Result<BithovenOutput, CompileError> {
     let script = compile(utxo.output_script, &utxo.input_stack, &utxo.pragma.target);
 
     Ok(BithovenOutput::new(
-        bitcoin::Script::from_bytes(&script).to_asm_string(),
+        // rust-bitcoin 0.32 predates BIP448 and prints its opcodes as OP_RETURN_2xx.
+        bitcoin::Script::from_bytes(&script)
+            .to_asm_string()
+            .replace("OP_RETURN_203", "OP_INTERNALKEY")
+            .replace("OP_RETURN_204", "OP_CHECKSIGFROMSTACK")
+            .replace("OP_RETURN_206", "OP_TEMPLATEHASH"),
         bitcoin::Script::from_bytes(&script).to_hex_string(),
         bitcoin::Script::from_bytes(&script).to_bytes(),
     ))

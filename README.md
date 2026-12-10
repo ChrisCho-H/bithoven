@@ -156,6 +156,20 @@ Beyond signatures, the analyzer covers these defect classes. Raw Bitcoin Script 
 
 Names in parentheses are defect classes from BSHunter (Zheng et al., ICSE 2023), a study of defective scripts deployed on Bitcoin.
 
+## 🧩 BIP448: TEMPLATEHASH, CHECKSIGFROMSTACK, INTERNALKEY
+
+**Off by default.** [BIP448](https://github.com/bitcoin/bips/blob/master/bip-0448.md) is not active on mainnet, so a default build refuses `target bip448` with `ExtensionDisabled`. Build with `--features bip448` (e.g. `cargo install bithoven --features bip448`) only where the opcodes are enforced, such as an emulating co-signer or bitcoin-inquisition signet. Under any other target they are refused: under `taproot` they are `OP_SUCCESSx`, which would make the output spendable by anyone.
+
+| Syntax | Opcode | Type |
+|---|---|---|
+| `templatehash` | `OP_TEMPLATEHASH` (BIP446) | 32-byte `string` |
+| `internalkey` | `OP_INTERNALKEY` (BIP349) | 32-byte `string`, or a `checksig`/`checksigfromstack` key |
+| `checksigfromstack(sig, msg, key)` | `OP_CHECKSIGFROMSTACK` (BIP348) | `bool` |
+
+Under `pragma bithoven target bip448;`, `return checksigfromstack(sig, templatehash, internalkey);` compiles to `OP_TEMPLATEHASH OP_INTERNALKEY OP_CHECKSIGFROMSTACK`. See [`example/bip448`](example/bip448) for a rebindable signature, a template covenant and an oracle attestation.
+
+**Not checked for signature necessity.** Types, key formats and variable order are still checked, but the signature-necessity analysis does not model these opcodes and is skipped under `target bip448`, so even `return true;` compiles. Bind every path yourself with a `checksig`, a `checksigfromstack` over `templatehash`, or `templatehash == "<32-byte hex>"`. A `checksigfromstack` over any other message is an attestation that can be replayed into any transaction.
+
 ## 📖 Examples Gallery
 
 Bithoven comes with a rich collection of examples demonstrating real-world Bitcoin smart contracts:

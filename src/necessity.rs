@@ -313,13 +313,14 @@ fn eval_bool(e: &Expression) -> Option<bool> {
 }
 
 /// Does the expression subtree contain a `CheckSigExpression`?
-fn contains_checksig(e: &Expression) -> bool {
+pub(crate) fn contains_checksig(e: &Expression) -> bool {
     match e {
         Expression::CheckSigExpression { .. } => true,
         Expression::Variable(..)
         | Expression::NumberLiteral(..)
         | Expression::BooleanLiteral(..)
-        | Expression::StringLiteral(..) => false,
+        | Expression::StringLiteral(..)
+        | Expression::IntrospectionExpression { .. } => false,
         Expression::LogicalExpression { lhs, rhs, .. }
         | Expression::CompareExpression { lhs, rhs, .. }
         | Expression::BinaryMathExpression { lhs, rhs, .. } => {
@@ -332,13 +333,14 @@ fn contains_checksig(e: &Expression) -> bool {
 }
 
 /// Does the expression subtree contain a `Variable`?
-fn contains_variable(e: &Expression) -> bool {
+pub(crate) fn contains_variable(e: &Expression) -> bool {
     match e {
         Expression::Variable(..) => true,
         Expression::CheckSigExpression { .. }
         | Expression::NumberLiteral(..)
         | Expression::BooleanLiteral(..)
-        | Expression::StringLiteral(..) => false,
+        | Expression::StringLiteral(..)
+        | Expression::IntrospectionExpression { .. } => false,
         Expression::LogicalExpression { lhs, rhs, .. }
         | Expression::CompareExpression { lhs, rhs, .. }
         | Expression::BinaryMathExpression { lhs, rhs, .. } => {

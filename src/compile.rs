@@ -5,6 +5,12 @@ use bitcoin::opcodes::all::{
 };
 
 use crate::ast::*;
+use crate::necessity::{contains_checksig, contains_variable};
+
+// BIP448 opcodes; rust-bitcoin 0.32 still names them OP_RETURN_203/204/206.
+pub const OP_INTERNALKEY: u8 = 0xcb; // BIP349
+pub const OP_CHECKSIGFROMSTACK: u8 = 0xcc; // BIP348
+pub const OP_TEMPLATEHASH: u8 = 0xce; // BIP446
 
 /*
     1. Pure Push
@@ -281,6 +287,7 @@ pub enum CheckSigType {
     Single,
     Multi,
     Add,
+    FromStack,
 }
 
 /*
@@ -296,6 +303,7 @@ pub fn push_checksig(script: &mut Vec<u8>, check_sig_ty: CheckSigType) {
         CheckSigType::Single => bitcoin::opcodes::all::OP_CHECKSIG,
         CheckSigType::Multi => bitcoin::opcodes::all::OP_CHECKMULTISIG,
         CheckSigType::Add => bitcoin::opcodes::all::OP_CHECKSIGADD,
+        CheckSigType::FromStack => bitcoin::Opcode::from(OP_CHECKSIGFROMSTACK),
     });
 
     script.extend_from_slice(builder.as_bytes());
@@ -394,6 +402,7 @@ fn hash_guard(e: &Expression, decl: &[StackParam]) -> Vec<u8> {
     let ty = match e {
         Variable(_, id) => &decl.iter().find(|p| p.identifier == *id).unwrap().ty,
         StringLiteral(..) | UnaryCryptoExpression { .. } => &Type::String,
+        IntrospectionExpression { .. } => &Type::String,
         NumberLiteral(..) | BinaryMathExpression { .. } | ByteExpression { .. } => &Type::Number,
         UnaryMathExpression { op, .. } if *op != UnaryMathOp::Not => &Type::Number,
         _ => &Type::Boolean,
@@ -491,9 +500,23 @@ pub fn compile_expression(
                 } => {
                     push_checksig(bitcoin_script, CheckSigType::Single);
                 }
+                // BIP348 pops <sig> <msg> <pubkey>, and the sig is already on top. A msg
+                // that reads the witness takes the alt-stack detour; one that only pushes
+                // skips it, so `templatehash` gives the canonical BIP448 leaf.
+                Factor::MessageSigFactor { msg, pubkey, .. } => {
+                    if contains_variable(&msg) || contains_checksig(&msg) {
+                        push_to_alt_stack(bitcoin_script);
+                        compile_expression(bitcoin_script, *msg, declaration, target);
+                        push_from_alt_stack(bitcoin_script);
+                    } else {
+                        compile_expression(bitcoin_script, *msg, declaration, target);
+                    }
+                    compile_expression(bitcoin_script, *pubkey, declaration, target);
+                    push_checksig(bitcoin_script, CheckSigType::FromStack);
+                }
                 Factor::MultiSigFactor { loc: _, m: _, n: _ } => {
                     match *target {
-                        Target::Taproot => {
+                        Target::Taproot | Target::Bip448 => {
                             // Final Key OP_NUMEQUAL
                             // OP_NUMEQUAL
                             push_compare(bitcoin_script, BinaryCompareOp::NumEqual);
@@ -602,6 +625,10 @@ pub fn compile_expression(
         Expression::NumberLiteral(_loc, data) => {
             push_int(bitcoin_script, data);
         }
+        Expression::IntrospectionExpression { loc: _, op } => bitcoin_script.push(match op {
+            IntrospectionOp::TemplateHash => OP_TEMPLATEHASH,
+            IntrospectionOp::InternalKey => OP_INTERNALKEY,
+        }),
         _ => (),
     }
 }
@@ -621,7 +648,7 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                 }
             }
             match *pubkey {
-                Expression::StringLiteral(..) => {
+                Expression::StringLiteral(..) | Expression::IntrospectionExpression { .. } => {
                     compile_expression(bitcoin_script, *pubkey, &[], target);
                 }
                 _ => {
@@ -630,9 +657,11 @@ pub fn compile_factor(bitcoin_script: &mut Vec<u8>, factor: Factor, target: &Tar
                 }
             }
         }
+        // Compiled by compile_expression, which has the declaration a message needs.
+        Factor::MessageSigFactor { .. } => (),
         Factor::MultiSigFactor { loc, m, n } => {
             match target {
-                Target::Taproot => {
+                Target::Taproot | Target::Bip448 => {
                     // push pubkey
                     for (i, e) in n.iter().enumerate() {
                         let data = e.to_owned();

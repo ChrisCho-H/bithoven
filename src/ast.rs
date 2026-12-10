@@ -19,6 +19,8 @@ pub enum Target {
     Legacy,
     Segwit,
     Taproot,
+    /// `taproot` plus BIP448: OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK, OP_INTERNALKEY.
+    Bip448,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -110,6 +112,11 @@ pub enum Expression {
         operand: Box<Expression>,
         op: ByteOp,
     },
+    /// BIP448 `templatehash` or `internalkey`, pushed from the spending context.
+    IntrospectionExpression {
+        loc: Location,
+        op: IntrospectionOp,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,6 +157,14 @@ pub enum UnaryMathOp {
 #[derive(Clone, Debug, PartialEq)]
 pub enum CheckSigOp {
     CheckSig,
+    /// BIP348; its operand is a `Factor::MessageSigFactor`.
+    CheckSigFromStack,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum IntrospectionOp {
+    TemplateHash, // BIP446 OP_TEMPLATEHASH
+    InternalKey,  // BIP349 OP_INTERNALKEY
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -180,6 +195,13 @@ pub enum Factor {
         loc: Location,
         m: u32,
         n: Vec<Factor>,
+    },
+    /// `checksigfromstack(sig, msg, pubkey)` (BIP348).
+    MessageSigFactor {
+        loc: Location,
+        sig: Box<Expression>,
+        msg: Box<Expression>,
+        pubkey: Box<Expression>,
     },
 }
 
@@ -216,6 +238,10 @@ pub enum ErrorKind {
     UnreachableCode(String),
     DeadPath(String),
     DeclarationPathMismatch(String),
+
+    // Build Errors
+    /// `target bip448` in a build without the `bip448` cargo feature.
+    ExtensionDisabled(String),
 
     // Security Errors
     IntegerOverflow(String),

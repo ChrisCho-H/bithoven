@@ -23,6 +23,11 @@ exclude = [
     "tests/**"
 ]
 
+[features]
+# `target bip448` (OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK, OP_INTERNALKEY). Off by
+# default: BIP448 is not active on mainnet.
+bip448 = []
+
 [lib]
 name = "bithoven"
 path = "src/lib.rs"
