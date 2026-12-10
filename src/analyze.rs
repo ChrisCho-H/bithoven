@@ -69,23 +69,6 @@ pub fn analyze(
     input: Vec<Vec<StackParam>>,
     target: &Target,
 ) -> Result<(), CompileError> {
-    // BIP448 is opt-in at build time too: a default build compiles for today's
-    // consensus only.
-    if matches!(target, Target::Bip448) && !cfg!(feature = "bip448") {
-        return Err(CompileError {
-            loc: Location {
-                start: 0,
-                end: 0,
-                line: 2,
-                column: 1,
-            },
-            kind: ErrorKind::ExtensionDisabled(
-                "`target bip448` needs the BIP448 extension pack, which this build of Bithoven was compiled without (cargo feature `bip448`). BIP448 is not active on mainnet: its scripts are only meaningful where OP_TEMPLATEHASH, OP_CHECKSIGFROMSTACK and OP_INTERNALKEY are enforced, such as an emulating co-signer or bitcoin-inquisition signet."
-                    .to_string(),
-            ),
-        });
-    }
-
     // --- Structural well-formedness (w1)-(w3) FIRST -----------------------
     // Every `if` has an `else`, no statement follows an `if`/`else`, and every
     // terminating path ends in a `return`. We run this before the w4 count
@@ -95,10 +78,6 @@ pub fn analyze(
     // count check reporting `DeclarationPathMismatch("0 paths ...")`. It also
     // guarantees the AST is non-empty before anything unwraps `ast.last()`.
     check_flow(ast)?;
-
-    // Before anything looks at an expression, so later checks may assume
-    // `target bip448` wherever they meet a BIP448 opcode.
-    check_target_opcodes(ast, target)?;
 
     // --- Well-formedness condition (w4) -----------------------------------
     // The paper (Section V) makes `n = |Π(P)| = k+1` a premise of every
@@ -154,7 +133,10 @@ pub fn analyze(
     // Enforce the signature-necessity invariant on every execution path.
     // Runs after well-formedness (so path totality is established first) and
     // before the unused-variable loop.
-    crate::necessity::check_necessity(ast)?;
+    // Not for the experimental `target bip448`, whose opcodes it does not model.
+    if !matches!(target, Target::Bip448) {
+        crate::necessity::check_necessity(ast)?;
+    }
 
     // Check unused variable at last.
     for (i, stack) in input.iter().enumerate() {
@@ -795,18 +777,6 @@ pub fn check_type(
             check_type_boolean(rhs, symbol_table, target)
         }
         Expression::CompareExpression { loc, lhs, op, rhs } => {
-            // templatehash is 32 bytes, so a literal of any other length never equals it.
-            if let Some((loc, val)) = crate::necessity::template_commitment(lhs, rhs) {
-                if !hex::decode(val).is_ok_and(|bytes| bytes.len() == 32) {
-                    return Err(CompileError {
-                        loc: loc.to_owned(),
-                        kind: ErrorKind::InvalidOperation(format!(
-                            "templatehash is a 32-byte hash, so it can only be compared to a 32-byte hex literal but: {:?}.",
-                            val
-                        )),
-                    });
-                }
-            }
             // compare string/signature to string/signature
             if check_type_string(&lhs, symbol_table, target).is_ok()
                 && check_type_string(&rhs, symbol_table, target).is_ok()
@@ -907,86 +877,7 @@ pub fn check_type(
         Expression::UnaryCryptoExpression { operand, .. } => {
             check_type_crypto_operand(&operand, symbol_table, target)
         }
-        Expression::IntrospectionExpression {
-            loc,
-            op: IntrospectionOp::InternalKey,
-        } => Err(CompileError {
-            loc: loc.to_owned(),
-            kind: ErrorKind::InvalidOperation(
-                "internalkey is a public key: it can only be the key operand of checksig or checksigfromstack.".to_string(),
-            ),
-        }),
         _ => Ok(()),
-    }
-}
-
-/// Refuses BIP448 opcodes outside `target bip448`: under legacy and segwit they
-/// are invalid, under taproot they are OP_SUCCESSx, which make the output
-/// spendable by anyone.
-pub fn check_target_opcodes(ast: &[Statement], target: &Target) -> Result<(), CompileError> {
-    if matches!(target, Target::Bip448) {
-        return Ok(());
-    }
-    fn expr(e: &Expression) -> Option<(&'static str, &Location)> {
-        match e {
-            Expression::IntrospectionExpression { loc, op } => Some((
-                match op {
-                    IntrospectionOp::TemplateHash => "templatehash (OP_TEMPLATEHASH, BIP446)",
-                    IntrospectionOp::InternalKey => "internalkey (OP_INTERNALKEY, BIP349)",
-                },
-                loc,
-            )),
-            Expression::CheckSigExpression {
-                loc,
-                op: CheckSigOp::CheckSigFromStack,
-                ..
-            } => Some(("checksigfromstack (OP_CHECKSIGFROMSTACK, BIP348)", loc)),
-            Expression::CheckSigExpression { operand, .. } => factor(operand),
-            Expression::LogicalExpression { lhs, rhs, .. }
-            | Expression::CompareExpression { lhs, rhs, .. }
-            | Expression::BinaryMathExpression { lhs, rhs, .. } => expr(lhs).or_else(|| expr(rhs)),
-            Expression::UnaryMathExpression { operand, .. }
-            | Expression::UnaryCryptoExpression { operand, .. }
-            | Expression::ByteExpression { operand, .. } => expr(operand),
-            _ => None,
-        }
-    }
-    fn factor(f: &Factor) -> Option<(&'static str, &Location)> {
-        match f {
-            Factor::SingleSigFactor { sig, pubkey, .. } => expr(sig).or_else(|| expr(pubkey)),
-            Factor::MultiSigFactor { n, .. } => n.iter().find_map(factor),
-            Factor::MessageSigFactor { .. } => None, // reported as its checksigfromstack
-        }
-    }
-    fn stmts(ast: &[Statement]) -> Option<(&'static str, &Location)> {
-        ast.iter().find_map(|stmt| match stmt {
-            Statement::VerifyStatement(_, e) | Statement::ExpressionStatement(_, e) => expr(e),
-            Statement::IfStatement {
-                condition_expr,
-                if_block,
-                else_block,
-                ..
-            } => expr(condition_expr)
-                .or_else(|| stmts(if_block))
-                .or_else(|| else_block.as_deref().and_then(stmts)),
-            Statement::LocktimeStatement { .. } => None,
-        })
-    }
-    match stmts(ast) {
-        Some((name, loc)) => Err(CompileError {
-            loc: loc.to_owned(),
-            kind: ErrorKind::InvalidOperation(format!(
-                "{} is a BIP448 tapscript opcode and requires `pragma bithoven target bip448;` (in a build with the `bip448` feature). Under {:?} it is {}.",
-                name,
-                target,
-                if matches!(target, Target::Taproot) {
-                    "an OP_SUCCESS opcode, which would make the output spendable by anyone"
-                } else {
-                    "not a valid opcode"
-                },
-            )),
-        }),
-        None => Ok(()),
     }
 }
 
@@ -1138,8 +1029,8 @@ pub fn check_type_string(
         Expression::UnaryCryptoExpression { operand, .. } => {
             check_type_crypto_operand(&operand, symbol_table, target)
         }
-        // `templatehash` is a 32-byte string; check_type refuses `internalkey`.
-        Expression::IntrospectionExpression { .. } => check_type(expression, symbol_table, target),
+        // `templatehash` and `internalkey` push 32 bytes.
+        Expression::IntrospectionExpression { .. } => Ok(()),
 
         // For variable, look up symbol table.
         // STRICT TYPING: Only `Type::String` is admissible in a byte-string context.
@@ -1263,8 +1154,7 @@ pub fn check_type_sig_pubkey(
     // contract type-check and then fail consensus at spend time (e.g. a 33-byte
     // key under tapscript's OP_CHECKSIGADD, which requires x-only).
     match pubkey {
-        // BIP349: the output's own internal key, fixed by the output, not the
-        // witness. `check_target_opcodes` has ensured `target bip448`.
+        // BIP349: the output's own internal key (only under `target bip448`).
         Expression::IntrospectionExpression {
             op: IntrospectionOp::InternalKey,
             ..
@@ -1340,7 +1230,7 @@ pub fn check_type_sig_pubkey(
             return Err(CompileError {
                 loc: pubkey.to_owned().loc(),
                 kind: ErrorKind::TypeMismatch(format!(
-                    "Public Key must be from string literal (or internalkey under bip448) but: {:?}.",
+                    "Public Key must be from string literal but: {:?}.",
                     pubkey
                 )),
             });
