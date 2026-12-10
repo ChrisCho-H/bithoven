@@ -4,18 +4,24 @@ pragma bithoven target bip448;
 /*
  * Oracle Attestation (BIP448)
  *
- * The winner spends with the oracle's BIP340 signature over the published
- * outcome, checked with OP_CHECKSIGFROMSTACK, plus their own signature.
+ * The winner spends with the oracle's BIP340 signature over the outcome,
+ * checked with OP_CHECKSIGFROMSTACK, plus their own signature. This leaf pays
+ * Alice on "match 42: alice wins"; a second leaf with Bob's outcome and key
+ * pays Bob. The outcome is written into the leaf: if it came from the
+ * witness, any message the oracle ever signed would do.
  *
  * The attestation alone is not enough: a signature over a message can be
  * replayed into any transaction. The winner's checksig is what binds this
  * spend. (Under target bip448 the compiler does not check this for you.)
+ *
+ * The winner's key is not `internalkey`: the output's internal key must be
+ * unspendable (a NUMS point) or need both players, or its holder could skip
+ * the oracle through the key path.
  */
-// Items in consumption order: the oracle's signature, the outcome it signed,
-// then the winner's signature.
-(sig_oracle: signature, outcome: string, sig_winner: signature)
+// Items in consumption order: the oracle's signature, then the winner's.
+(sig_oracle: signature, sig_winner: signature)
 {
-    verify checksigfromstack(sig_oracle, outcome, "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5");
-    // The winner's key is the output's internal key.
-    return checksig(sig_winner, internalkey);
+    verify checksigfromstack(sig_oracle, "match 42: alice wins", "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5");
+    // Alice's key.
+    return checksig(sig_winner, "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
 }
