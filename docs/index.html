@@ -17,6 +17,7 @@
     <meta property="og:description" content="Write readable Bitcoin smart contracts with if/else, timelocks, and signatures. A formally specified language whose compiler proves every spending path requires a signature before emitting native Bitcoin Script." />
     <meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/" />
     <meta property="og:site_name" content="Bithoven Documentation" />
+    <meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png" />
     
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -348,6 +349,7 @@
             </a>
           </li>
         </ul>
+        <!-- pages -->
       </div>
     </aside>
 
@@ -404,12 +406,12 @@
             <div class="text-sm opacity-90">Write & compile instantly</div>
           </a>
           <a 
-            href="#examples" 
+            href="contracts/" 
             class="block p-4 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors text-center"
           >
             <div class="text-2xl mb-2">📚</div>
-            <div class="font-bold">Browse Examples</div>
-            <div class="text-sm opacity-90">11 real-world contracts</div>
+            <div class="font-bold">Contract Library</div>
+            <div class="text-sm opacity-90">Tested contracts to copy</div>
           </a>
           <a 
             href="https://github.com/ChrisCho-H/bithoven" 
@@ -691,7 +693,7 @@ OP_ENDIF</pre>
           class="bg-gray-50 border border-gray-200 rounded-lg p-4 font-mono text-sm overflow-x-auto"
         >
           <span class="code-comment">// 1. Pragmas</span>
-          <br /><span class="code-keyword">pragma</span> bithoven version 0.0.1;
+          <br /><span class="code-keyword">pragma</span> bithoven version 0.1.0;
           <br /><span class="code-keyword">pragma</span> bithoven target segwit;
           <br />
           <br /><span class="code-comment"
@@ -1075,11 +1077,20 @@ OP_ENDIF</pre>
               >after &lt;n&gt;</span
             >
             <span class="text-gray-700 text-sm"
-              >Absolute Timelock (CLTV). Block height must be greater than
-              <code>n</code>. <code>0 ≤ n ≤ 4,294,967,295</code>.</span
+              >Absolute Timelock (CLTV). Below 500,000,000, <code>n</code> is a
+              block height. From 500,000,000 up, it is a Unix time in seconds.
+              <code>0 ≤ n ≤ 4,294,967,295</code>.</span
             >
           </li>
         </ul>
+
+        <p class="mt-4 text-gray-700 text-sm">
+          A timelock opens a path. It never closes one. See
+          <a href="guides/timelocks/" class="text-blue-600 hover:underline"
+            >Bitcoin timelocks</a
+          >
+          for the transaction fields, dates and block counts.
+        </p>
 
         <h3 id="crypto" class="text-xl font-semibold text-gray-800 mt-6 mb-3">
           Cryptography
@@ -1255,7 +1266,7 @@ OP_ENDIF</pre>
         <div
           class="bg-gray-900 rounded-lg p-4 mb-2 text-gray-100 font-mono text-xs overflow-x-auto shadow-lg"
         >
-          <span class="code-keyword">pragma</span> bithoven version 0.0.1;
+          <span class="code-keyword">pragma</span> bithoven version 0.1.0;
           <br /><span class="code-keyword">pragma</span> bithoven target segwit;
           <br />
           <br />(sig_alice: <span class="code-type">signature</span>)
@@ -1583,304 +1594,39 @@ OP_ENDIF</pre>
           <p>
             Script-level resource limits (201 opcodes, 10,000-byte scripts,
             1,000 stack items, 20 keys per multisig) are not enforced, so a very
-            large contract can compile to an unspendable script. Taproot output
-            is checked against expected opcodes but not executed against
-            consensus, since <code>libbitcoinconsensus</code> has no taproot
-            verification flag.
+            large contract can compile to an unspendable script. A path that
+            asks for a block height and a time compiles, but can never be spent.
+            The differential campaign covers SegWit. The spends of the
+            <a href="contracts/" class="text-blue-600 hover:underline"
+              >example contracts</a
+            >
+            also run legacy and taproot scripts under Bitcoin Core's consensus
+            code. See
+            <a
+              href="guides/safety-checklist/"
+              class="text-blue-600 hover:underline"
+              >limits and checklist</a
+            >.
           </p>
         </div>
       </section>
 
-<!-- 8. Examples Gallery -->
+      <!-- 8. Examples Gallery -->
       <section id="examples" class="mb-20">
         <h2 class="text-2xl font-bold text-gray-900 mb-4 pb-2 border-b">
           8. Examples Gallery
         </h2>
-        
         <p class="mb-6 text-gray-700 leading-relaxed">
-          Explore real-world Bitcoin smart contract patterns implemented in Bithoven. 
-          Each example demonstrates key concepts and can be <a href="https://bithoven-lang.github.io/bithoven/ide/" class="text-blue-600 hover:underline font-semibold">tried live in the Web IDE</a>.
+          Complete contracts to copy and change. Each page shows the compiled
+          script, who can spend and exactly what goes in the witness. The
+          project's tests spend every path with Bitcoin Core's consensus code.
+          <a
+            href="contracts/"
+            class="text-blue-600 hover:underline font-semibold"
+            >Open the contract library</a
+          >
         </p>
-
-        <!-- Learning Path Guide -->
-        <div class="bg-gradient-to-r from-green-50 to-blue-50 border-l-4 border-green-500 p-5 mb-8 rounded-r-lg">
-          <p class="font-bold text-gray-900 mb-3 flex items-center">
-            <span class="text-2xl mr-2">🎓</span> Suggested Learning Path
-          </p>
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
-            <div class="flex items-center">
-              <span class="inline-flex items-center justify-center w-6 h-6 mr-2 text-xs font-bold text-white bg-green-500 rounded-full">1</span>
-              <span class="text-gray-700">Beginner → Basic signatures & locks</span>
-            </div>
-            <div class="flex items-center">
-              <span class="inline-flex items-center justify-center w-6 h-6 mr-2 text-xs font-bold text-white bg-yellow-500 rounded-full">2</span>
-              <span class="text-gray-700">Intermediate → Combine concepts</span>
-            </div>
-            <div class="flex items-center">
-              <span class="inline-flex items-center justify-center w-6 h-6 mr-2 text-xs font-bold text-white bg-orange-500 rounded-full">3</span>
-              <span class="text-gray-700">Advanced → Multi-party patterns</span>
-            </div>
-            <div class="flex items-center">
-              <span class="inline-flex items-center justify-center w-6 h-6 mr-2 text-xs font-bold text-white bg-purple-600 rounded-full">4</span>
-              <span class="text-gray-700">Expert → Complex systems</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Beginner Examples -->
-        <div class="mb-12">
-          <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
-            <span class="bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-full mr-3">BEGINNER</span>
-            Getting Started
-          </h3>
-          
-          <!-- Single Signature -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">✍️</span>
-                  Single Signature (P2PK)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=singlesig" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">The most basic Bitcoin transaction - requires only a signature to spend.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-green-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Basic syntax, checksig operation</p>
-              <p class="text-gray-600">Use case: Simple wallet, standard payments</p>
-            </div>
-          </div>
-
-          <!-- Hash Lock -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🔒</span>
-                  Hash Lock
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=hashlock" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Spend coins by revealing a secret that matches a double-SHA256 hash, together with a signature.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-green-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Hash verification, secret reveals, why every path needs a signature</p>
-              <p class="text-gray-600">Use case: Atomic swaps, payment channels</p>
-            </div>
-          </div>
-
-          <!-- Time Lock -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">⏰</span>
-                  Time Lock (CLTV)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=timelock" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Coins locked until a specific block height using absolute timelocks, then spendable with a signature.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-green-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Absolute timelocks (after), CLTV</p>
-              <p class="text-gray-600">Use case: Vesting schedules, delayed payments</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Intermediate Examples -->
-        <div class="mb-12">
-          <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
-            <span class="bg-yellow-500 text-white text-xs font-bold px-3 py-1 rounded-full mr-3">INTERMEDIATE</span>
-            Combining Concepts
-          </h3>
-
-          <!-- HTLC -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">⚡</span>
-                  HTLC (Hash Time-Locked Contract)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=htlc" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Lightning Network standard combining hash locks and timelocks with if/else branches.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-yellow-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Conditional paths, combining hash+time locks, relative timelocks (older)</p>
-              <p class="text-gray-600">Use case: Lightning Network, payment channels</p>
-            </div>
-          </div>
-
-          <!-- Atomic Swap -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🔄</span>
-                  Atomic Swap
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=atomic_swap" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Trustless cross-chain trading with hash locks and timeout refunds.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-yellow-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Cross-chain patterns, double SHA256, refund mechanisms</p>
-              <p class="text-gray-600">Use case: Decentralized exchanges, cross-chain swaps</p>
-            </div>
-          </div>
-
-          <!-- Multisig -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">👥</span>
-                  Multisig (2-of-2)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Taproot multi-signature authorization requiring both parties to sign.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-yellow-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Multisig syntax, Taproot vs SegWit differences</p>
-              <p class="text-gray-600">Use case: Joint accounts, shared custody</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Advanced Examples -->
-        <div class="mb-12">
-          <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
-            <span class="bg-orange-500 text-white text-xs font-bold px-3 py-1 rounded-full mr-3">ADVANCED</span>
-            Multi-Party Patterns
-          </h3>
-
-          <!-- Escrow -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🤝</span>
-                  Escrow (2-of-3 Multisig)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=escrow" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Marketplace contract with buyer, seller, and arbitrator. Multiple spending paths for different scenarios.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-orange-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: 3-party coordination, nested conditions, refund timeouts</p>
-              <p class="text-gray-600">Use case: P2P marketplaces, freelance platforms, real estate</p>
-            </div>
-          </div>
-
-          <!-- Vault -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🏦</span>
-                  Vault (Time-Delayed Withdrawal)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=vault" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Security wallet with delayed withdrawals and immediate cold storage recovery.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-orange-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Hot/cold key hierarchy, security delays, emergency recovery</p>
-              <p class="text-gray-600">Use case: Corporate treasuries, high-value custody, exchange cold storage</p>
-            </div>
-          </div>
-
-          <!-- Multisig Voting -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🗳️</span>
-                  Multisig Voting (2-of-3 Threshold)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_voting" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Democratic governance requiring 2-of-3 approval with security timelock, or 3-of-3 emergency override.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-orange-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Threshold signatures, governance delays, emergency overrides</p>
-              <p class="text-gray-600">Use case: DAO treasuries, board approvals, multi-stakeholder governance</p>
-            </div>
-          </div>
-
-          <!-- Inheritance -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">👨‍👩‍👧</span>
-                  Inheritance (Tiered Access)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=inheritance" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Three-tier access: owner (anytime), heir (after 1000 blocks + secret), lawyers (after 10,000 blocks).</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-orange-500 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Cascading timelocks, secret-based access, fallback multisig</p>
-              <p class="text-gray-600">Use case: Estate planning, inheritance vaults, tiered recovery</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Expert Examples -->
-        <div class="mb-12">
-          <h3 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
-            <span class="bg-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full mr-3">EXPERT</span>
-            Complex Systems
-          </h3>
-
-          <!-- Prediction Market -->
-          <div class="mb-8 border border-gray-200 rounded-lg p-5 hover:shadow-md transition-shadow">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <h4 class="text-lg font-semibold text-gray-900 flex items-center">
-                  <span class="text-2xl mr-2">🎲</span>
-                  Prediction Market (Oracle Integration)
-                  <a href="https://bithoven-lang.github.io/bithoven/ide/?example=prediction_market" class="ml-3 text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition">Try in IDE →</a>
-                </h4>
-                <p class="text-sm text-gray-600 mt-1">Decentralized betting with cryptographic oracle commitment, multi-outcome resolution, and refund mechanism.</p>
-              </div>
-            </div>
-            <div class="bg-gray-50 border-l-4 border-purple-600 p-3 text-sm">
-              <p class="font-semibold text-gray-800 mb-1">💡 Learns: Oracle commitment schemes, multi-outcome branching, complex refund logic</p>
-              <p class="text-gray-600">Use case: Sports betting, price predictions, decentralized insurance</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quick Reference -->
-        <div class="bg-gray-100 border border-gray-300 rounded-lg p-6 mt-8">
-          <h4 class="font-bold text-gray-900 mb-4 text-lg">📚 Quick Reference</h4>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div>
-              <p class="font-semibold text-gray-800 mb-2">By Difficulty:</p>
-              <ul class="list-disc list-inside text-gray-700 space-y-1">
-                <li><span class="font-mono bg-green-100 px-2 py-0.5 rounded text-xs">Beginner</span> singlesig, hashlock, timelock</li>
-                <li><span class="font-mono bg-yellow-100 px-2 py-0.5 rounded text-xs">Intermediate</span> htlc, atomic_swap, multisig</li>
-                <li><span class="font-mono bg-orange-100 px-2 py-0.5 rounded text-xs">Advanced</span> escrow, vault, voting, inheritance</li>
-                <li><span class="font-mono bg-purple-100 px-2 py-0.5 rounded text-xs">Expert</span> prediction_market</li>
-              </ul>
-            </div>
-            <div>
-              <p class="font-semibold text-gray-800 mb-2">By Use Case:</p>
-              <ul class="list-disc list-inside text-gray-700 space-y-1">
-                <li><strong>Payments:</strong> Lightning (htlc), atomic_swap</li>
-                <li><strong>Security:</strong> vault, inheritance</li>
-                <li><strong>Governance:</strong> multisig_voting, escrow</li>
-                <li><strong>DeFi:</strong> prediction_market, atomic_swap</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+        <!-- gallery -->
       </section>
 
       <!-- 9. FAQ -->
@@ -1925,7 +1671,8 @@ OP_ENDIF</pre>
               A few Miniscript constructs have no Bithoven counterpart: <code class="bg-gray-100 px-1 rounded">pk_h</code>, because keys must be literals;
               <code class="bg-gray-100 px-1 rounded">or_d</code>, whose <code class="bg-gray-100 px-1 rounded">OP_IFDUP</code> idiom conflicts with linear
               consumption; and <code class="bg-gray-100 px-1 rounded">thresh</code> over arbitrary sub-policies, which Bithoven expresses only over keys
-              (multisig) or as a conjunction.
+              (multisig) or as a conjunction. See
+              <a href="guides/bithoven-vs-miniscript/" class="text-blue-600 hover:underline">which one to use</a>.
             </p>
           </div>
 
@@ -1960,10 +1707,11 @@ OP_ENDIF</pre>
               <span class="text-blue-600 mr-2">Q:</span> What's the difference between <code>older</code> and <code>after</code>?
             </h4>
             <p class="text-gray-700 pl-6">
-              <strong>A:</strong> <code class="bg-gray-100 px-1 rounded">older N</code> is a <strong>relative timelock</strong> (OP_CHECKSEQUENCEVERIFY) - 
-              locks coins for N blocks <em>after</em> the UTXO is created. 
-              <code class="bg-gray-100 px-1 rounded">after N</code> is an <strong>absolute timelock</strong> (OP_CHECKLOCKTIMEVERIFY) - 
-              locks coins until block height N. Use <code>older</code> for "wait X blocks from now", and <code>after</code> for "unlock at specific time".
+              <strong>A:</strong> <code class="bg-gray-100 px-1 rounded">older N</code> is a <strong>relative timelock</strong> (OP_CHECKSEQUENCEVERIFY).
+              It opens a path N blocks after the coins arrive.
+              <code class="bg-gray-100 px-1 rounded">after N</code> is an <strong>absolute timelock</strong> (OP_CHECKLOCKTIMEVERIFY).
+              It opens a path at block height N, or at a Unix time if N is 500,000,000 or more.
+              Neither one ever closes a path. See <a href="guides/timelocks/" class="text-blue-600 hover:underline">Bitcoin timelocks</a>.
             </p>
           </div>
 
@@ -1987,8 +1735,9 @@ OP_ENDIF</pre>
             <p class="text-gray-700 pl-6">
               <strong>A:</strong> Bithoven v0.1.0 is in <strong>beta</strong>. The paper proves type safety and refinement for the language, and the
               compiler is differentially tested against Bitcoin Core, but it has not been independently audited. It also does not enforce Bitcoin's
-              script-level resource limits, and its taproot output has not been executed against consensus (see <a href="#guarantees" class="text-blue-600 hover:underline">Scope</a>).
-              Use it for research, prototyping, and learning. For production deployments, test on regtest or signet and conduct a security review.
+              script-level resource limits (see <a href="#guarantees" class="text-blue-600 hover:underline">Scope</a>).
+              Use it for research, prototyping, and learning. Before you use real bitcoin, go through the
+              <a href="guides/safety-checklist/" class="text-blue-600 hover:underline">limits and checklist</a>.
             </p>
           </div>
 
@@ -1999,8 +1748,21 @@ OP_ENDIF</pre>
             </h4>
             <p class="text-gray-700 pl-6">
               <strong>A:</strong> Use the <a href="https://bithoven-lang.github.io/bithoven/ide/" class="text-blue-600 hover:underline">Web IDE</a> 
-              for quick experimentation. For thorough testing, compile your contract and use Bitcoin testing frameworks like 
-              <code class="bg-gray-100 px-1 rounded">bitcoin-core</code> regtest or <code class="bg-gray-100 px-1 rounded">btcd</code>.
+              to check that a contract compiles. Then spend every path on a local Bitcoin Core node in regtest mode.
+              <a href="guides/spend-a-contract/" class="text-blue-600 hover:underline">Spend a contract with Node.js</a> has a complete program for that.
+            </p>
+          </div>
+
+          <!-- FAQ: AI assistants -->
+          <div class="border border-gray-200 rounded-lg p-5">
+            <h4 class="font-bold text-gray-900 mb-2 flex items-center">
+              <span class="text-blue-600 mr-2">Q:</span> Can an AI assistant write Bithoven contracts?
+            </h4>
+            <p class="text-gray-700 pl-6">
+              <strong>A:</strong> Yes, if you give it the <a href="guides/language-reference/" class="text-blue-600 hover:underline">language reference</a>
+              and compile what it writes. Coding agents can install it as a skill with
+              <code class="bg-gray-100 px-1 rounded">npx skills add ChrisCho-H/bithoven</code>.
+              See <a href="guides/ai-assistants/" class="text-blue-600 hover:underline">Write contracts with an AI assistant</a> for a prompt and what to check.
             </p>
           </div>
 
@@ -2107,6 +1869,7 @@ OP_ENDIF</pre>
           <a href="https://github.com/ChrisCho-H/bithoven/issues" target="_blank" class="hover:text-gray-900 hover:underline">Issues</a>
           <a href="https://bithoven-lang.github.io/bithoven/ide/" target="_blank" class="hover:text-gray-900 hover:underline">Web IDE</a>
           <a href="https://arxiv.org/abs/2601.01436" target="_blank" class="hover:text-gray-900 hover:underline">Research Paper</a>
+          <a href="llms.txt" class="hover:text-gray-900 hover:underline">llms.txt</a>
         </div>
         <p class="text-xs text-gray-400">
           Built for the Bitcoin community. 
