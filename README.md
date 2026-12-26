@@ -2,6 +2,8 @@
 
 **Formal Safety for Expressive Bitcoin Smart Contracts**
 
+[Web IDE](https://bithoven-lang.github.io/bithoven/ide/) · [Contract library](https://bithoven-lang.github.io/bithoven/docs/contracts/) · [Developer guide](https://bithoven-lang.github.io/bithoven/docs/) · [Language reference](https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/) · [Use it with AI](https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/)
+
 Bithoven is a high-level, imperative language for Bitcoin smart contracts. It compiles to native Bitcoin Script for `legacy` (P2SH), `segwit` (P2WSH) and `taproot` (P2TR) outputs. You write readable contracts with `if`/`else`, named and typed witness inputs, and built-in timelock and signature primitives, instead of juggling a stack by hand.
 
 What sets Bithoven apart is the analysis behind the syntax. Before emitting a single opcode, the compiler rejects any contract that could reach an undefined state, break a consensus encoding rule, consume a witness item other than exactly once and in stack order, leave a path without an explicit `return`, or let a path succeed without a valid signature. It also rejects any contract it can prove no witness could ever redeem.
@@ -33,8 +35,11 @@ v0.1.0 is a major revision of the analyzer and back end, accompanying the [paper
 
 ## 🚀 Quick Start
 
-- **Bithoven Web IDE**, see: https://bithoven-lang.github.io/bithoven/ide/
-- **Bithoven Documentation**, see: https://bithoven-lang.github.io/bithoven/docs/
+- **Try it in the browser:** https://bithoven-lang.github.io/bithoven/ide/
+- **Copy a tested contract:** https://bithoven-lang.github.io/bithoven/docs/contracts/
+- **Fund and spend one on your own computer:** https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/
+
+Bithoven is in beta and has not been independently audited. Read [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/) before you use real bitcoin.
 
 ### Installation
 
@@ -54,7 +59,7 @@ Bithoven contracts are defined with a `.bithoven` extension. Below is an impleme
 **`htlc.bithoven`**
 
 ```solidity
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
 /*
@@ -73,18 +78,20 @@ pragma bithoven target segwit;
         older 1000;
 
         // If timelock is satisfied, Alice can spend with her signature
-        return checksig(sig_alice, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
 
     } else {
         // Redeem Path (Bob)
         // Bob must reveal the secret preimage that hashes to the expected value
-        verify sha256(sha256(preimage)) == "53de742e2e323e3290234052a702458589c30d2c813bf9f866bef1b651c4e45f";
+        verify sha256(sha256(preimage)) == "c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666";
 
         // If hash matches, Bob can spend with his signature
-        return checksig(sig_bob, "0345a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
     }
 }
 ```
+
+The keys and the hash are examples with a public private key and secret. [Use your own](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/#use-your-own-keys) before you send coins. [The HTLC page](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/) shows the witness for each path.
 
 ## 🛠 Compilation
 
@@ -102,7 +109,7 @@ Without `--format`, the CLI writes the ASM, hex and bytes to `htlc.bithoven.json
 
 ```text
 OP_IF
-    <0xe803> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <1000> OP_CHECKSEQUENCEVERIFY OP_DROP
     <pubkey_alice> OP_CHECKSIG
 OP_ELSE
     OP_HASH256 OP_TOALTSTACK <hash_digest> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
@@ -115,12 +122,12 @@ OP_ENDIF
 Every check runs at compile time, and each rejection comes with a diagnostic pointing at the offending line. This contract looks signature-gated, but its only path succeeds exactly when the signature check *fails*:
 
 ```solidity
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
 (sig_alice: signature)
 {
-    return checksig(sig_alice, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212") == false;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84") == false;
 }
 ```
 
@@ -156,41 +163,53 @@ Beyond signatures, the analyzer covers these defect classes. Raw Bitcoin Script 
 
 Names in parentheses are defect classes from BSHunter (Zheng et al., ICSE 2023), a study of defective scripts deployed on Bitcoin.
 
-## 📖 Examples Gallery
+## 📖 Contract Library
 
-Bithoven comes with a rich collection of examples demonstrating real-world Bitcoin smart contracts:
+Complete contracts to copy and change. Each page shows the compiled script, who can spend, and the exact witness for every path. [`tests/example_spends.rs`](https://github.com/ChrisCho-H/bithoven/blob/main/tests/example_spends.rs) spends every path with Bitcoin Core's consensus code, and checks that attempts that are early, unsigned or have the wrong secret fail.
 
-| Example | Description | Key Features |
-|---------|-------------|--------------|
-| **[HTLC](./example/htlc.bithoven)** | Hash Time-Locked Contract | Hash locks, timelocks, conditional payments |
-| **[Atomic Swap](./example/atomic_swap.bithoven)** | Cross-chain trading | Double SHA256 hash locks, trustless exchange |
-| **[Escrow](./example/escrow.bithoven)** | 2-of-3 multisig marketplace | Arbitrator, buyer/seller, time-locked refunds |
-| **[Vault](./example/vault.bithoven)** | Security-enhanced wallet | Time-delayed withdrawals, immediate cold storage recovery |
-| **[Multisig Voting](./example/multisig_voting.bithoven)** | DAO treasury / board approvals | 2-of-3 threshold voting, emergency 3-of-3 override |
-| **[Prediction Market](./example/prediction_market.bithoven)** | Decentralized betting with hash-based oracle | Cryptographic commitment schemes, oracle proof verification |
-| **[Multisig](./example/multisig.bithoven)** | 2-of-2 multisig | Taproot multi-signature support |
-| **[Inheritance](./example/inheritance.bithoven)** | Tiered access control | Multiple heir levels, secret-based access |
-| **[Hashlock](./example/hashlock.bithoven)** | Hash lock + signature | Double SHA256 preimage check gated by `checksig` |
-| **[Timelock](./example/timelock.bithoven)** | Absolute timelock + signature | CLTV (CheckLockTimeVerify) |
-| **[Single Sig](./example/singlesig.bithoven)** | Basic signature check | Simple P2PK-style contract |
+| | Contracts |
+|---|---|
+| **Basics** | [Single signature](https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/) · [Hash lock](https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/) · [Lock until a date](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock/) |
+| **Swaps and payment channels** | [HTLC](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/) · [Atomic swap](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/) · [Submarine swap](https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/) · [Payment channel](https://bithoven-lang.github.io/bithoven/docs/contracts/payment-channel/) · [Lightning to_local](https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/) |
+| **Multisig** | [2-of-3 multisig](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/) (SegWit, taproot, legacy) · [Decaying multisig](https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig/) · [Shared treasury](https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/) |
+| **Wallets and inheritance** | [Inheritance and recovery](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/) · [Two-factor wallet](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/) · [Vault](https://bithoven-lang.github.io/bithoven/docs/contracts/vault/) |
+| **Escrow and business** | [Escrow](https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/) · [Vesting](https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/) |
+| **Oracles** | [Bet settled by an oracle](https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/) |
 
-**See all examples:** [Examples Directory](./example)
+The sources are in [`example/`](https://github.com/ChrisCho-H/bithoven/tree/main/example), with [Node.js programs](https://github.com/ChrisCho-H/bithoven/tree/main/example/nodejs) that fund and spend them on a local node.
+
+## 🤖 Use It with AI Assistants
+
+AI models have seen little Bithoven, so give them the language reference first. Claude Code, Codex, Cursor and other agents that support skills can install it, together with a script that compiles what they write:
+
+```bash
+npx skills add ChrisCho-H/bithoven
+```
+
+For a chat assistant, share or paste the [language reference as Markdown](https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md). [More about AI assistants](https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/), with a prompt to copy and how to check the result. All docs in one file: [llms-full.txt](https://bithoven-lang.github.io/bithoven/docs/llms-full.txt).
 
 ## 📚 Documentation
 
-The full guide is at https://bithoven-lang.github.io/bithoven/docs/.
+The full guide is at https://bithoven-lang.github.io/bithoven/docs/. Short answers to common questions:
+
+- [Timelocks: CLTV, CSV, nLockTime and nSequence](https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/)
+- [If/else and the order of the witness](https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/)
+- [What Bitcoin Core's error messages mean](https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/), such as `non-BIP68-final`
+- [Every compiler error with its fix](https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/)
+- [Bitcoin Script cheat sheet](https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/)
+- [Bithoven, Miniscript or Script by hand?](https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/)
 
 ### Program Structure
 
 - Two pragmas: `pragma bithoven version <x.y.z>;` and `pragma bithoven target legacy|segwit|taproot;`.
 - One stack declaration per spending path, in the order the paths' `return`s appear in the source (the `if` side before the `else` side).
-- Within a declaration, items are listed in the order the path consumes them: the first item is the top of the witness stack, so a branch condition comes first. Paths that split at a branch declare the items consumed before it identically.
+- Within a declaration, items are listed in the order the path consumes them: the first item is the top of the witness stack, so a branch condition comes first here and last in the witness. Paths that split at a branch declare the items consumed before it identically.
 - Every `if` has an `else`, an `if`/`else` is the last statement of its block, and every path ends in `return`.
 
 ### Primitives
 
 - `older <n>`: Enforces a relative timelock (`OP_CHECKSEQUENCEVERIFY`), `0 ≤ n ≤ 65,535`.
-- `after <n>`: Enforces an absolute timelock (`OP_CHECKLOCKTIMEVERIFY`), `0 ≤ n ≤ 4,294,967,295`.
+- `after <n>`: Enforces an absolute timelock (`OP_CHECKLOCKTIMEVERIFY`), `0 ≤ n ≤ 4,294,967,295`. Below 500,000,000 it is a block height, from there on a Unix time in seconds.
 - `checksig(sig, "<pubkey>")`: Validates a signature against a public-key literal.
 - `checksig[m, (sig_1, "<pubkey_1>"), ..., (sig_n, "<pubkey_n>")]`: m-of-n multisig.
 - `verify <expr>`: Fails the script unless the boolean expression is true.
@@ -227,7 +246,7 @@ The refinement theorem rests on an explicit trusted base, chiefly that Bitcoin C
 
 Each figure can be reproduced with `cargo test` and `cargo bench`; [`tests/README.md`](./tests/README.md) maps every table to its command.
 
-**Scope.** Script-level resource limits (201 opcodes, 10,000-byte scripts, 1,000 stack items, 20 keys per multisig) are not enforced, so a very large contract can compile to an unspendable script. Taproot output is checked against expected opcodes but not executed against consensus, since `libbitcoinconsensus` has no taproot verification flag. Keyless spending paths (bare hash locks, bare timelocks, anchor outputs) are rejected by design.
+**Scope.** Script-level resource limits (201 opcodes, 10,000-byte scripts, 1,000 stack items, 20 keys per multisig) are not enforced, so a very large contract can compile to an unspendable script. The same happens if one path has both a block height and a time in `after`, or if a hash is written with `0x`: see [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/). The differential validation covers SegWit; the contract library's tests also run legacy and taproot scripts under Bitcoin Core's consensus code. Keyless spending paths (bare hash locks, bare timelocks, anchor outputs) are rejected by design.
 
 ## 🤝 Contributing
 
