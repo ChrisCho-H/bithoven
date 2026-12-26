@@ -1,66 +1,42 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target taproot;
 
 /*
- * Decentralized Prediction Market with Oracle
- * 
- * A trustless betting contract for binary outcomes resolved by an oracle.
- * Participants bet on outcomes, oracle provides cryptographic proof of result,
- * and winners claim their rewards.
- * 
- * Oracle Integration Pattern:
- * - Oracle commits to event outcome by publishing hash of "outcome_A" or "outcome_B"
- * - Winners provide the preimage to unlock funds
- * - If oracle fails to resolve, refund mechanism activates
- * 
- * Use Cases:
- * - Sports betting (team A vs team B)
- * - Price predictions (BTC above/below threshold)
- * - Event outcomes (elections, weather, etc.)
- * 
- * This showcases:
- * - Oracle commitment schemes with hash locks
- * - Multi-outcome resolution paths
- * - Time-bounded dispute and refund mechanisms
+ * Bet settled by an oracle
+ *
+ * Alice bets on outcome A and Bob on outcome B. Before the event, an oracle
+ * picks two random secrets, one per outcome, and publishes their hashes. After
+ * the event it reveals the secret of the outcome that happened.
+ *
+ *   - Outcome A: Alice takes the coins with secret A.
+ *   - Outcome B: Bob takes the coins with secret B.
+ *   - No answer: Alice and Bob together can take the coins back after 30 days.
+ *
+ * Both of them must trust the oracle: it can reveal the wrong secret, both, or
+ * neither. The delays count from the deposit: 1,008 blocks is about 7 days and
+ * 4,320 blocks about 30.
+ *
+ * Demo keys and hashes: the private keys and the secrets are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
  */
 
-// Path 1: Outcome A winner claims with oracle proof
-(outcome_proof: string, sig_winner_a: signature)
-
-// Path 2: Outcome B winner claims with oracle proof
-(outcome_proof: string, outcome_proof_b: string, sig_winner_b: signature)
-
-// Path 3: Refund if oracle fails to resolve
-// NOTE: outcome_proof and outcome_proof_b are still required in the witness stack because the script
-//       checks them before reaching this refund branch. Provide empty strings for these parameters
-//       when spending via the refund path.
-(outcome_proof: string, outcome_proof_b: string, sig_refund_a: signature, sig_refund_b: signature)
-
+// Path 1: outcome A, Alice wins.
+(secret_a: string, sig_alice: signature)
+// Path 2: outcome B, Bob wins. secret_a is empty here.
+(secret_a: string, secret_b: string, sig_bob: signature)
+// Path 3: no answer. secret_a and secret_b are empty here.
+(secret_a: string, secret_b: string, sig_alice: signature, sig_bob: signature)
 {
-    // Must wait for betting period to end (7 days = 1008 blocks)
     older 1008;
-    
-    // Check if outcome A winner is claiming with valid proof
-    // NOTE: These hashes are demonstration placeholders. In production, the oracle would commit
-    //       to sha256("outcome_a:<event_id>:<timestamp>:<oracle_secret>") before the event,
-    //       then reveal the preimage only after the outcome is determined.
-    if sha256(outcome_proof) == "8f6d9b3c1a27f4e985c2487b62a1cd0f3e9a54d28b7c64ea1f4c9e62d5b7a3c1" {
-        // Outcome A confirmed - participant A wins
-        return checksig(sig_winner_a, "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
-    }
-    else {
-        // Check if outcome B winner is claiming with valid proof
-        // NOTE: Demo placeholder hash - replace with actual oracle commitment in production
-        if sha256(outcome_proof_b) == "7a8c9d2b4e6f1a3c5d7e9b1f3a5c7e9d2b4f6a8c1e3a5c7e9b2d4f6a8c1e3a5c" {
-            // Outcome B confirmed - participant B wins
-            return checksig(sig_winner_b, "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5");
-        }
-        else {
-            // No valid outcome proven - both parties must agree to refund
-            // Requires cooperation after extended timeout (30 days beyond betting period)
+    if sha256(secret_a) == "60735c5192fbeec7d80220ae1c3663aabd821d5e4e459971edefcc132ed8c44f" {
+        return checksig(sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        if sha256(secret_b) == "0340b49e25c05ebed180621d8d723d8fb8fb5c8ef0e2357337870ae28816167d" {
+            return checksig(sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+        } else {
             older 4320;
-            verify checksig(sig_refund_a, "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
-            return checksig(sig_refund_b, "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5");
+            verify checksig(sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+            return checksig(sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
         }
     }
 }

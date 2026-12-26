@@ -1,0 +1,28 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Two-factor wallet
+ *
+ * Spending takes the user's key and a co-signing service's key. If the service
+ * disappears, the user can spend alone 90 days (12,960 blocks) after the
+ * deposit confirms. The service can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the user and the service, at any time.
+(sig_user: signature, with_service: bool, sig_service: signature)
+// Path 2: the user alone, after 90 days.
+(sig_user: signature, with_service: bool)
+{
+    // Both paths need the user, so check that once, before the branch.
+    verify checksig(sig_user, "03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32");
+    if with_service {
+        return checksig(sig_service, "027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56a");
+    } else {
+        older 12960;
+        return true;
+    }
+}

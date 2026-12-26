@@ -1,0 +1,32 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Vesting with clawback
+ *
+ * The employee can take the coins from 2030-01-01. If they leave before that,
+ * the company and an independent trustee can take the coins back together.
+ *
+ * A timelock opens a path; it never closes one. The clawback still works after
+ * 2030-01-01, so the trustee must refuse to sign from then on, and the
+ * employee should move the coins soon after the date.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the employee, from 2030-01-01.
+(vested: bool, sig_employee: signature)
+// Path 2: company and trustee, at any time.
+(vested: bool, sig_company: signature, sig_trustee: signature)
+{
+    if vested {
+        after 1893456000;
+        return checksig(sig_employee, "028fd013b75e1db04cfe200a29e873bb90e869ab851ee7a783356ab75a3303bf53");
+    } else {
+        return checksig[2,
+            (sig_company, "02a839d8c9f03f666ad0778e829e17e5483d34786807e6a579b591ba2f20a24775"),
+            (sig_trustee, "02fbca276963a5971ee0e901ca934da6be4293283c34fbfd8f0cdb28daccbf7e41")
+        ];
+    }
+}

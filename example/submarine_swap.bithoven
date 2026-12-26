@@ -1,0 +1,34 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Submarine swap: pay a Lightning invoice with on-chain bitcoin
+ *
+ * The user locks coins here. The provider pays the user's Lightning invoice,
+ * learns the payment preimage, and uses it to take the coins. If the invoice
+ * is never paid, the user takes the coins back at the timeout height.
+ *
+ * The hash is HASH160 of the preimage, which is RIPEMD-160 of the invoice's
+ * payment hash. Set the timeout to the current height plus one or two days.
+ *
+ * Do not use this contract for the opposite direction, Lightning to on-chain.
+ * There the user picks the secret, and Bithoven 0.1.0 cannot require it to be
+ * 32 bytes, the only length Lightning accepts.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: the provider claims with the payment preimage.
+(claim: bool, preimage: string, sig_provider: signature)
+// Path 2: the user is refunded after the timeout.
+(claim: bool, sig_user: signature)
+{
+    if claim {
+        verify ripemd160(sha256(preimage)) == "2c07cb25434c376405007f5e6b1c5b1955e15f76";
+        return checksig(sig_provider, "03e52d801d8a244ad50bdc18de85544954c2ed5e5bba0459239da3d98ffca82ff1");
+    } else {
+        after 1000000;
+        return checksig(sig_user, "03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32");
+    }
+}

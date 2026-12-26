@@ -1,0 +1,30 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Lightning: a node's own balance after it closes a channel alone
+ *
+ * The node can take its balance after a delay (144 blocks here). If it
+ * published an old state of the channel, the other side holds the revocation
+ * key for that state and can take everything first.
+ *
+ * These are the spending rules of BOLT 3's to_local output, not the same
+ * bytes. Lightning nodes expect the exact BOLT 3 script, so use this to learn,
+ * not to replace it.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: penalty for publishing an old state.
+(penalty: bool, sig_revocation: signature)
+// Path 2: the node's own balance, after the delay.
+(penalty: bool, sig_local_delayed: signature)
+{
+    if penalty {
+        return checksig(sig_revocation, "028c4cf7e5bd4d2559bd3eb74e1f0cd47c84f48f220516df6ad20a9e2dec7706bb");
+    } else {
+        older 144;
+        return checksig(sig_local_delayed, "0389910454151b5b9f68f3ff351fce91c229bb36fdec77cce9a6de94fa48b97366");
+    }
+}

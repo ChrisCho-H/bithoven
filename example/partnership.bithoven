@@ -1,0 +1,33 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Business partners with a lawyer as backup (the escrow example from BIP-65)
+ *
+ * Alice and Bob run a business and must both sign. If one of them is gone, the
+ * other can spend together with their lawyer, Lenny, from 2030-01-01. Lenny
+ * can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: Alice and Bob, at any time.
+(both_partners: bool, sig_alice: signature, sig_bob: signature)
+// Path 2: Lenny and one partner, from 2030-01-01.
+(both_partners: bool, sig_lenny: signature, sig_alice: signature, sig_bob: signature)
+{
+    if both_partners {
+        return checksig[2,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+        ];
+    } else {
+        after 1893456000;
+        verify checksig(sig_lenny, "020c429e6f7617c46adddd05ab2191e183f64e8d5ed471cb9f539f30b4ced45170");
+        return checksig[1,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+        ];
+    }
+}

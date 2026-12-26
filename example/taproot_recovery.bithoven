@@ -1,0 +1,21 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * Taproot wallet with a recovery path
+ *
+ * The everyday key is not written here. It is the internal key of the taproot
+ * output, so normal spends need no script and look like any other
+ * single-signature payment. This contract is the one script in the tree: it
+ * lets a recovery key spend once the coins have sat still for about a year
+ * (52,560 blocks).
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_recovery: signature)
+{
+    older 52560;
+    return checksig(sig_recovery, "5bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+}

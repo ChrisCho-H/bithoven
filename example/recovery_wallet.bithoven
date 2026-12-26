@@ -1,0 +1,26 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Wallet with a recovery key (dead man's switch)
+ *
+ * The owner can spend at any time. If the coins sit still for about a year
+ * (52,560 blocks), the recovery key can spend them too. Every time the owner
+ * moves the coins to a new copy of this contract, the clock starts again.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the owner, at any time.
+(sig_owner: signature)
+// Path 2: the recovery key, after a year. sig_owner is empty here.
+(sig_owner: signature, sig_recovery: signature)
+{
+    if checksig(sig_owner, "03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982") {
+        return true;
+    } else {
+        older 52560;
+        return checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+    }
+}

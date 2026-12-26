@@ -1,0 +1,20 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Lock coins until a date
+ *
+ * `after` reads a number of 500,000,000 or more as a Unix timestamp in
+ * seconds. 1893456000 is 2030-01-01 00:00:00 UTC. The network compares it with
+ * the median time of the last 11 blocks, which runs about an hour behind the
+ * clock.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_alice: signature)
+{
+    after 1893456000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
