@@ -23,3 +23,8 @@ body {
   min-height: 100vh;
   background-color: #111827; /* Dark blue-gray background */
 }
+
+#root {
+  width: 100%;
+  min-width: 0;
+}
