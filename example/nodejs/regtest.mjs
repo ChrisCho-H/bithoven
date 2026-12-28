@@ -1,7 +1,7 @@
 // Small helpers for a local Bitcoin Core node in regtest mode, where you mine
 // your own blocks and the coins are worthless. Start one with:
 //
-//   bitcoind -regtest -daemon -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
 
 const NODE = process.env.BITCOIN_RPC ?? "http://127.0.0.1:18443";
 const LOGIN = process.env.BITCOIN_RPC_LOGIN ?? "demo:demo";

@@ -14,7 +14,7 @@ You need Node.js 20 or later and [Bitcoin Core](https://bitcoincore.org/en/downl
 git clone https://github.com/ChrisCho-H/bithoven
 cd bithoven/example/nodejs
 npm install
-bitcoind -regtest -daemon -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
 npm run htlc
 ```
 
@@ -43,7 +43,7 @@ It uses a few small functions to talk to the node:
 2. **Booleans:** `true` is the byte `01`, `false` is an empty item.
 3. **`older n`** needs transaction version 2 and the input's `nSequence` set to `n`.
 4. **`after n`** needs `nLockTime` of at least `n` and `nSequence` below `0xffffffff`.
-5. **Keep the script.** The address holds only its hash.
+5. **Keep the script.** The address holds only its hash. For taproot, keep the internal public key too.
 
 If the node refuses your transaction, look up its answer in [broadcast errors](page:guides/broadcast-errors).
 
@@ -68,12 +68,12 @@ const { hex } = compile_program(source).to_object();
 ```
 
 - **Public keys:** 33 bytes in hex, starting with `02` or `03`, for `segwit` and `legacy`. For `taproot`, leave out the first byte.
-- **Secrets:** 32 random bytes. Hash the bytes, not their hex text, as often as the contract does.
+- **Secrets:** 32 random bytes. Hash the bytes, not their hex text, in the same way as the contract: `htlc.bithoven` uses SHA-256 twice.
 - **Private keys** never go into a contract.
 
 ## Taproot
 
-A taproot spend has one more item, the control block, and one witness item for every key of a multisig, empty for whoever does not sign. The output also has an internal key. If only the script should be able to spend, use the key without a known private key from [BIP-341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki), as this program does:
+A taproot spend has one more item, the control block, and one witness item for every key of a multisig, empty for whoever does not sign. The output also has an internal key, and whoever holds its private key can spend without the script. If only the script should be able to spend, use the key without a known private key from [BIP-341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki), as this program does:
 
 {{file example/nodejs/spend-taproot-multisig.mjs}}
 

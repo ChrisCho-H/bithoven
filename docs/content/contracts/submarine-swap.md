@@ -40,4 +40,4 @@ const hash160 = createHash("ripemd160").update(Buffer.from(paymentHash, "hex")).
 - **Using it in the other direction.** Do not use this contract to receive on-chain coins for a Lightning payment (a reverse swap). There the user picks the secret, and could pick one of 33 bytes: valid here, invalid in Lightning. The user would take the on-chain coins and the provider would never be paid. A reverse swap must check that the secret has 32 bytes, which Bithoven 0.1.0 cannot do. [Miniscript's `sha256` fragment](page:guides/bithoven-vs-miniscript) does.
 - **Paying before the deposit is confirmed.** The user could replace the deposit transaction. The provider should wait for confirmations.
 - **A refund height that comes too early.** A Lightning payment can stay pending until its own timeout. The refund height must be later than that, with room for the provider's claim to confirm.
-- **A fixed height in the past.** `after 1000000` is an example. Use the current height plus one or two days.
+- **Copying the example height.** `after 1000000` is only an example. Choose a height for each swap.

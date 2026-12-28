@@ -4,9 +4,9 @@ pragma bithoven target segwit;
 /*
  * Business partners with a lawyer as backup (the escrow example from BIP-65)
  *
- * Alice and Bob run a business and must both sign. If one of them is gone, the
- * other can spend together with their lawyer, Lenny, from 2030-01-01. Lenny
- * can never spend alone.
+ * Alice and Bob run a business and must both sign. From 2030-01-01 either of
+ * them can also spend together with their lawyer, Lenny, in case the other one
+ * is gone. The script cannot check that. Lenny can never spend alone.
  *
  * Demo keys: their private keys are public, so anyone could take coins sent
  * here. Replace them (see example/README.md).

@@ -45,7 +45,7 @@ pragma bithoven target segwit;
         after 1893456000; // 2030-01-01 00:00 UTC
         return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
     } else {
-        verify sha256(preimage) == "c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666";
+        verify sha256(preimage) == "43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f";
         return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
     }
 }
@@ -71,4 +71,4 @@ The idea is the same. Lightning's HTLC outputs have a third path, which punishes
 
 ### Can I use it with taproot?
 
-Yes. Change the target to `taproot` and drop the first byte of each key, which leaves 32 bytes. The spend then needs a control block after the script.
+Yes. Change the target to `taproot` and drop the first byte of each key, which leaves 32 bytes. The spend then needs a control block after the script. As the internal key, use [the one that has no known private key](page:guides/spend-a-contract#taproot). Otherwise, whoever holds its private key can spend without the contract.

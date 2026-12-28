@@ -4,7 +4,7 @@ nav: Use with AI assistants
 description: Teach Claude Code, Cursor, Codex, ChatGPT and others to write Bithoven: a one-command skill, a prompt to paste, and how to check the result.
 order: 9
 ---
-General AI models have seen little Bithoven. Give them the language reference and a way to compile, and they can write and fix contracts. Then check the result yourself.
+General AI models have seen little Bithoven. Give them the language reference and a way to compile, so that they can correct their own mistakes. Then check the result yourself.
 
 ## Coding agents: install the skill
 
@@ -42,10 +42,11 @@ If the assistant cannot open links, open [the reference as Markdown](https://bit
 1. **Compile it** in the [web IDE](https://bithoven-lang.github.io/bithoven/ide/) or with `npm install bithoven`. If there is an error, paste the message back. It names the line and the rule.
 2. **Compare it with a tested contract.** Changing one from [the library](page:contracts) is safer than starting from nothing.
 3. **Look for what the compiler cannot see:**
-   - Is any hash written with `0x`, or shorter than 64 hex digits?
+   - Is any hash written with `0x`, or not exactly 64 hex digits long (40 for `ripemd160`)?
    - Does a path have both a height and a time?
    - Does the text claim that a path "expires"? Bitcoin cannot do that.
    - Does it claim to check amounts or destinations? Bitcoin Script cannot.
+   - For taproot, who holds the internal key? They can spend without the contract.
    - Are the keys yours? An assistant may invent keys, and coins sent to an invented key are lost.
 4. **Spend every path on regtest** with [this program](page:guides/spend-a-contract) before you use real money.
 

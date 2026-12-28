@@ -8,7 +8,8 @@ pragma bithoven target taproot;
  * output, so normal spends need no script and look like any other
  * single-signature payment. This contract is the one script in the tree: it
  * lets a recovery key spend once the coins have sat still for about a year
- * (52,560 blocks).
+ * (52,560 blocks). Whoever holds the recovery key also needs this script and
+ * the everyday public key, or they cannot spend.
  *
  * Demo key: its private key is public, so anyone could take coins sent here.
  * Replace it (see example/README.md).

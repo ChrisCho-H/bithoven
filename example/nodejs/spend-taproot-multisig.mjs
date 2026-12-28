@@ -1,6 +1,6 @@
 // Compile, fund and spend a 2-of-3 taproot multisig on a local Bitcoin Core node.
 //
-//   bitcoind -regtest -daemon -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
 //   npm install
 //   npm run taproot
 

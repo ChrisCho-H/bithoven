@@ -38,11 +38,14 @@ For systems that only accept addresses starting with `3`. It costs more than twi
 
 | | SegWit and legacy | Taproot |
 |---|---|---|
-| Signatures to give | Exactly two, in the declared order | Exactly two, in the declared order |
+| Signatures to give | Exactly two | Exactly two |
 | For the key that does not sign | Nothing | An empty item |
-| Extra item | One empty item, first in the witness | None |
+| Extra item | One empty item, directly before the signatures | None |
+| Alice and Carol sign | `[empty, sig_carol, sig_alice, script]` | `[sig_carol, empty, sig_alice, script, control block]` |
 
 The extra item exists because `OP_CHECKMULTISIG` has always removed one item too many from the stack. It must be empty.
+
+The last declared signer comes first, because [the witness is the declaration upside down](page:guides/if-else-and-witness#which-item-goes-where).
 
 ## Use it with a wallet
 
@@ -55,12 +58,19 @@ tr(50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0,multi_a(2,<A
 
 In the SegWit version the keys are in reverse order, because that is how Bithoven puts them in the script. In the taproot version the first value is a key that nobody can sign with, which leaves the script as the only way to spend. `multi_a` ([BIP-387](https://github.com/bitcoin/bips/blob/master/bip-0387.mediawiki)) needs Bitcoin Core 24.0 or newer.
 
-We tested both with Bitcoin Core: two wallets, each with one private key, imported the descriptor, saw the coins and signed one after the other with `walletprocesspsbt`. To import one yourself:
+We tested both with Bitcoin Core: two wallets, each with one private key, imported the descriptor, saw the coins and signed one after the other with `walletprocesspsbt`.
+
+To watch the address, import the descriptor into a wallet without private keys:
 
 ```bash
+bitcoin-cli -named createwallet wallet_name=watch disable_private_keys=true
 bitcoin-cli getdescriptorinfo "wsh(multi(2,<Carol's key>,<Bob's key>,<Alice's key>))"
-bitcoin-cli importdescriptors '[{"desc": "<descriptor with its #checksum>", "timestamp": "now"}]'
+bitcoin-cli -rpcwallet=watch importdescriptors '[{"desc": "<your descriptor>#<checksum>", "timestamp": "now"}]'
 ```
+
+The second command prints the `checksum`. `"now"` is for a new address. To find an earlier deposit, use its time in Unix seconds, without quotes.
+
+To sign, import into a normal wallet and write your own private key (WIF) in the place of your public key. A normal wallet refuses a descriptor that has only public keys.
 
 ## 2-of-2
 
@@ -77,6 +87,7 @@ A 2-of-2 has no backup. If either key is lost, so are the coins. [A timeout](pag
 ## Common mistakes
 
 - **Three signatures.** Give exactly two. With three, Bitcoin Core rejects the taproot version with `finished with a false/empty top stack element` and the SegWit version with `Dummy CHECKMULTISIG argument must be zero`.
-- **Signatures in the wrong order.** They must follow the declared order, or you get `Signature must be zero for failed CHECK(MULTI)SIG operation`.
+- **Signatures in the wrong order.** In the SegWit version you get `Signature must be zero for failed CHECK(MULTI)SIG operation`, in the taproot version `Invalid Schnorr signature`.
 - **An empty item for the missing signer in SegWit.** That is only right for taproot.
-- **Backing up only the keys.** You also need all three public keys, or the script, to spend. Two private keys alone are not enough.
+- **A member's key as the taproot internal key.** That member could spend alone. Use the key above that nobody can sign with.
+- **Backing up only the keys.** You also need all three public keys, or the script, to spend. Two private keys alone are not enough. For taproot, keep the internal public key as well.

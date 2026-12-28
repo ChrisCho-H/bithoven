@@ -19,7 +19,7 @@ If the node published the latest state, nobody holds the revocation key, and the
 
 ## Compared with BOLT 3
 
-This is the script Lightning nodes really use, from [BOLT 3](https://github.com/lightning/bolts/blob/master/03-transactions.md#to_local-output):
+This is the script in the Lightning specification, [BOLT 3](https://github.com/lightning/bolts/blob/master/03-transactions.md#to_local-output):
 
 ```script
 OP_IF

@@ -33,6 +33,7 @@ If Bob never does step 2, Alice waits 48 hours and takes her BTC back. If Alice 
 
 - **The timeouts are the wrong way round.** The side that is claimed last needs the longer timeout. If the Bitcoin refund opened first, Alice could take Bob's coins and then her own BTC as well.
 - **The gap is too short.** Alice can reveal the secret in the last minute of step 3. Bob then needs time to see it and get his claim confirmed. Leave a day between the two timeouts.
+- **Bob waits with his own refund.** His refund opens after 24 hours, but Alice can still claim his coins after that. If he waits, she can claim them just before the 48 hours end, and he has no time left to claim here. He should take his coins back as soon as he can.
 - **The secret has a length that Bitcoin refuses.** Bitcoin refuses a secret longer than 520 bytes, and nodes do not relay one longer than 80. If the other chain accepts it, Alice can claim there with a long secret that Bob cannot use here. The contract on the other chain must accept only 32-byte secrets.
 - **The wrong person picks the secret.** Bithoven 0.1.0 cannot require a secret of exactly 32 bytes. That is safe here because Bob, who uses the secret on Bitcoin, gets it from a chain that checks. If the person who claims the BTC picked the secret, they could use one of 33 bytes that the other chain refuses. So the person who locks the BTC must pick it.
 - **Different hash functions.** Both chains must use the same one. This contract uses double SHA-256. Many Ethereum contracts use a single SHA-256 or Keccak-256, and Bitcoin Script has no Keccak-256.
@@ -49,7 +50,7 @@ pragma bithoven target segwit;
 (is_redeem: bool, sig_alice: signature)
 {
     if is_redeem {
-        verify sha256(preimage) == "1a45977ed54d31fbb55dc40e67c2dda94de5e3e5143f300f28adaa21744fda31";
+        verify sha256(preimage) == "eeb39bfd101993274adf899bb0268041b004e215f2700549fea421d3106ef47a";
         return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
     } else {
         older 288;

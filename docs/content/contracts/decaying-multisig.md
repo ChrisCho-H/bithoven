@@ -10,7 +10,7 @@ All three keys are needed at first. If the coins do not move for 90 days, any tw
 
 ## How it works
 
-`older 12960` counts blocks since the coins arrived: about 90 days. Until then only the first path is open.
+`older 12960` counts blocks since the deposit confirmed: about 90 days. Until then only the first path is open.
 
 Each deposit has its own clock. To restart it, all three sign a transaction that sends the coins to the same contract again. Do this well before the 90 days are over if you want to keep the 3-of-3 rule.
 
@@ -26,7 +26,7 @@ Both paths have the same items, so the flag `all_sign` tells the script which ru
 
 ## Variation: down to one key
 
-Add a third step for a key kept in a safe place. Two `if`s make three paths, so there are three declarations:
+Here two people both sign at first. After 90 days either of them is enough, and after a year so is a backup key that is kept in a safe place. Two `if`s make three paths, so there are three declarations:
 
 ```bithoven
 pragma bithoven version 0.1.0;

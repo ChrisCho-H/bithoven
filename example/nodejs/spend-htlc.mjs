@@ -1,6 +1,6 @@
 // Compile, fund and spend an HTLC on a local Bitcoin Core node.
 //
-//   bitcoind -regtest -daemon -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
 //   npm install
 //   npm run htlc
 //

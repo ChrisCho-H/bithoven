@@ -7,8 +7,8 @@ pragma bithoven target segwit;
  * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKMULTISIG.
  *
  * All three signatures are declared, but the witness carries only the two that
- * exist, in the declared order, plus one empty item at the bottom of the stack
- * (OP_CHECKMULTISIG removes one item too many).
+ * exist, after one empty item (OP_CHECKMULTISIG removes one item too many). If
+ * Alice and Carol sign, it is [empty, sig_carol, sig_alice, script].
  *
  * Demo keys: their private keys are public, so anyone could take coins sent
  * here. Replace them (see example/README.md).

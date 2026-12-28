@@ -27,6 +27,8 @@ pragma bithoven target segwit;
 
 **Fix:** add a `checksig` to the path that the message names. Here, `[if@line6=false]` is the `else` branch.
 
+If the message says `too complex to verify`, the cause is different: the path has more than 20 checks besides its signatures. Use fewer.
+
 ## UselessSig
 
 A signature is checked, but the spend can succeed without a valid one.
@@ -40,7 +42,7 @@ pragma bithoven target segwit;
 }
 ```
 
-**Fix:** use `verify checksig(...)` or `return checksig(...)`, and do not combine it with `||` or `!`.
+**Fix:** use `verify checksig(...)` or `return checksig(...)`. Do not negate it with `!`, and use `||` only between two signature checks.
 
 ## DeclarationPathMismatch
 
@@ -213,7 +215,7 @@ pragma bithoven target segwit;
 
 ## IntegerOverflow
 
-A number or a timelock is out of range.
+A number or a timelock is out of range, or a string in the source is longer than 520 bytes.
 
 ```bithoven error=IntegerOverflow
 pragma bithoven version 0.1.0;

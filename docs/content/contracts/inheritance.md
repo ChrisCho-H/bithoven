@@ -12,7 +12,7 @@ You keep full control of your coins. If you stop moving them for a year, a secon
 
 - You spend with your own key at any time, as with a normal wallet.
 - `older 52560` counts blocks since the coins last moved: about a year.
-- **To check in, send the coins to the same contract again.** That starts the clock again. Do it every six months or so, and every payment you make also restarts the clock for its change.
+- **To check in, send the coins to the same contract again.** That starts the clock again. Do it every six months or so. When you pay someone, send the change to the same contract too.
 - Your heir, or your own backup, holds the recovery key. It is useless until the year is over.
 
 ## How to spend it
@@ -27,7 +27,7 @@ This contract branches on your signature instead of a flag. To take the recovery
 
 ## Three stages: heir, then lawyer
 
-Here the heir needs a key and a secret, for example one left in a will. If the heir cannot act, a lawyer and an auditor can do so together after a year.
+Here the heir can act after about six months, with a key and a secret, for example one left in a will. After a year a lawyer and an auditor can also spend together, in case the heir cannot.
 
 {{contract inheritance}}
 
@@ -70,12 +70,13 @@ Write this down for them, and test it with a small amount first:
 
 1. The recovery key.
 2. The script, or the `.bithoven` file. The key alone is not enough.
-3. The secret, if the contract uses one.
-4. The date from which the key works, and a short explanation or a person to ask.
+3. For the taproot version, also the **public** half of your everyday key. The script does not contain it, and nobody can spend with the script without it.
+4. The secret, if the contract uses one.
+5. The date from which the key works, and a short explanation or a person to ask.
 
 ## Common mistakes
 
 - **Forgetting to check in.** After the delay, both keys work. If the recovery key is in the wrong hands by then, the coins are at risk.
 - **A delay above 65,535 blocks.** That is the limit of `older`, about 15 months. For longer, use `after` with a fixed date and move the coins to a new contract before it comes.
-- **Giving the heir the script but not the key, or the key but not the script.** They need both.
+- **Giving the heir the script but not the key, or the key but not the script.** They need both, and for taproot the everyday public key too.
 - **One clock for all coins.** Every deposit has its own. When you check in, move all of them.

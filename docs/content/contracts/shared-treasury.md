@@ -20,7 +20,7 @@ The delay counts from the deposit. It does not start when someone proposes a pay
 
 ## Partners with a backup
 
-Two partners must both sign. If one is gone, the other can act together with a lawyer from a fixed date. [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) describes this case.
+Two partners must both sign. From a fixed date, either of them can also act together with a lawyer, in case the other one is gone. [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) describes this case.
 
 {{contract partnership}}
 
@@ -28,11 +28,13 @@ Two partners must both sign. If one is gone, the other can act together with a l
 
 `verify checksig(sig_lenny, ...)` makes the lawyer's signature necessary, and the 1-of-2 after it accepts either partner. The lawyer can never act alone.
 
+The script cannot tell whether a partner is really gone. From that date, the lawyer and one partner can move the money even if the other partner objects, so choose the lawyer and the date with care.
+
 {{script partnership}}
 
 ## Three tiers with nested if
 
-Two officers can always spend. After 90 days one officer needs only the recovery key. After a year the recovery key is enough.
+Two officers can always spend. After 90 days one officer and the recovery key are enough. After a year the recovery key alone is enough.
 
 {{contract nestedif}}
 

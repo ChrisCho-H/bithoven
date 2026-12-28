@@ -1,7 +1,7 @@
 ---
 title: Bitcoin vesting script with clawback
 nav: Vesting
-description: Pay an employee or investor in bitcoin that unlocks on a date, with a clawback before it. Complete script, witness, and why a clawback never expires.
+description: Pay an employee or investor in bitcoin that unlocks on a date, with a clawback that needs a trustee. Complete script, witness, and why a clawback never expires.
 order: 31
 ---
 The employee gets the coins on a fixed date. If they leave before, the company and an independent trustee can take the coins back together.

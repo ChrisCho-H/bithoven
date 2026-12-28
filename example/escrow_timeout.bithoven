@@ -4,9 +4,10 @@ pragma bithoven target segwit;
 /*
  * 2-of-3 escrow with a timeout
  *
- * Any two of buyer, seller and arbiter can move the coins at any time. If they
- * cannot agree and the arbiter disappears, the buyer can take the coins back
- * 90 days (12,960 blocks) after the deposit confirms.
+ * Any two of buyer, seller and arbiter can move the coins at any time. From 90
+ * days (12,960 blocks) after the deposit confirms, the buyer can also take them
+ * back alone. That covers an arbiter who disappears, but it does not depend on
+ * a dispute: the seller must be paid before then.
  *
  * Demo keys: their private keys are public, so anyone could take coins sent
  * here. Replace them (see example/README.md).

@@ -8,7 +8,7 @@ Bitcoin has two kinds of timelock in scripts. One waits for a fixed date or bloc
 
 | | `after` | `older` |
 |---|---|---|
-| Opens | At a fixed block height or time | A number of blocks after the coins arrive |
+| Opens | At a fixed block height or time | A number of blocks after the deposit confirms |
 | Opcode | `OP_CHECKLOCKTIMEVERIFY` (CLTV, [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki)) | `OP_CHECKSEQUENCEVERIFY` (CSV, [BIP-112](https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki)) |
 | Range | Height below 500,000,000, or Unix time up to 4,294,967,295 (year 2106) | 0 to 65,535 blocks, about 15 months |
 | Several deposits | All open together | Each has its own clock |

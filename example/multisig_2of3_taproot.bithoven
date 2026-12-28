@@ -8,7 +8,8 @@ pragma bithoven target taproot;
  * OP_CHECKSIGADD, because OP_CHECKMULTISIG is disabled in tapscript.
  *
  * The witness has one item per key: a signature, or an empty item for whoever
- * does not sign.
+ * does not sign. If Alice and Carol sign, it is
+ * [sig_carol, empty, sig_alice, script, control block].
  *
  * Demo keys: their private keys are public, so anyone could take coins sent
  * here. Replace them (see example/README.md).

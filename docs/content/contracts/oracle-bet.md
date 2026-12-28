@@ -40,4 +40,5 @@ A path that skips a secret still needs an item for it. Give an empty one.
 
 - **Paying in one after the other.** The first to pay is at risk if the second never does. Build one transaction with inputs from both and sign it together.
 - **An event later than the delays.** Both delays count from the deposit. If the event is in three weeks, 1,008 blocks (a week) is too short to protect against an early reveal, and the 30 days leave little time to settle. Choose them for your event.
+- **Alice's or Bob's key as the taproot internal key.** Its owner could take everything at any time, without the oracle. Use [the key that has no known private key](page:guides/spend-a-contract#taproot).
 - **Reusing the oracle's hashes.** Once a secret is public it settles every contract that uses it.

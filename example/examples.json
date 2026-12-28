@@ -698,7 +698,7 @@
     {
       "id": "vesting",
       "title": "Vesting with clawback",
-      "summary": "The employee from a date, or company and trustee before it.",
+      "summary": "The employee from a date, or the company with a trustee at any time.",
       "category": "Escrow and business",
       "difficulty": "intermediate",
       "icon": "📈",

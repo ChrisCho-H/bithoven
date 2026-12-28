@@ -6,7 +6,7 @@
     <title>Bithoven - High-Level Language for Bitcoin Smart Contracts | Developer Guide</title>
     
     <!-- SEO Meta Tags -->
-    <meta name="description" content="Learn Bithoven - a formally specified, type-safe, imperative language for Bitcoin smart contracts. Its compiler rejects anyone-can-spend paths, type errors and unspendable scripts before deployment, then emits native Bitcoin Script for Legacy, SegWit and Taproot." />
+    <meta name="description" content="Learn Bithoven - a formally specified, type-safe, imperative language for Bitcoin smart contracts. Its compiler rejects anyone-can-spend paths, type errors and provably unspendable contracts, then emits native Bitcoin Script for Legacy, SegWit and Taproot." />
     <meta name="keywords" content="Bitcoin, smart contracts, Bithoven, blockchain programming, Bitcoin Script, HTLC, multisig, timelock, atomic swap, escrow, vault, SegWit, Taproot, cryptocurrency development" />
     <meta name="author" content="Bithoven Project" />
     <meta name="robots" content="index, follow" />
@@ -389,7 +389,7 @@
         >
           <span class="font-bold">🆕 v0.1.0:</span> a major revision of the
           analyzer. The compiler now proves that every spending path needs a
-          valid signature, rejects contracts no witness can satisfy, and
+          valid signature, rejects contracts that provably no witness can satisfy, and
           enforces stricter well-formedness rules.
           <span class="font-semibold underline">See what changed →</span>
         </a>
@@ -457,7 +457,8 @@
               <strong>Formal Safety:</strong> A type checker, a liveness
               analyzer, a consensus-literal checker and a path-sensitive
               semantic analyzer reject anyone-can-spend paths, signature
-              misuse, type errors and unspendable contracts before deployment.
+              misuse, type errors and provably unspendable contracts before
+              deployment.
             </li>
             <li>
               <strong>Proven, then Tested:</strong> Type soundness and a
@@ -1066,8 +1067,8 @@ OP_ENDIF</pre>
               >older &lt;n&gt;</span
             >
             <span class="text-gray-700 text-sm"
-              >Relative Timelock (CSV). Input must be older than
-              <code>n</code> blocks. <code>0 ≤ n ≤ 65,535</code>, the 16 bits
+              >Relative Timelock (CSV). The coins must be at least
+              <code>n</code> blocks old. <code>0 ≤ n ≤ 65,535</code>, the 16 bits
               BIP-68 gives a relative locktime.</span
             >
           </li>
@@ -1233,7 +1234,8 @@ OP_ENDIF</pre>
               forced to false, whether it can succeed at all, and whether it
               ends in an explicit
               <code class="bg-gray-100 px-1 rounded">return</code>. Prevents
-              anyone-can-spend bugs and unspendable outputs.
+              anyone-can-spend bugs and contracts that provably nobody can
+              spend.
             </p>
           </div>
         </div>
@@ -1594,8 +1596,9 @@ OP_ENDIF</pre>
           <p>
             Script-level resource limits (201 opcodes, 10,000-byte scripts,
             1,000 stack items, 20 keys per multisig) are not enforced, so a very
-            large contract can compile to an unspendable script. A path that
-            asks for a block height and a time compiles, but can never be spent.
+            large contract or multisig can compile to an unspendable script. A
+            path that asks for a block height and a time compiles, but can never
+            be spent.
             The differential campaign covers SegWit. The spends of the
             <a href="contracts/" class="text-blue-600 hover:underline"
               >example contracts</a
@@ -1708,7 +1711,7 @@ OP_ENDIF</pre>
             </h4>
             <p class="text-gray-700 pl-6">
               <strong>A:</strong> <code class="bg-gray-100 px-1 rounded">older N</code> is a <strong>relative timelock</strong> (OP_CHECKSEQUENCEVERIFY).
-              It opens a path N blocks after the coins arrive.
+              It opens a path N blocks after the deposit confirms.
               <code class="bg-gray-100 px-1 rounded">after N</code> is an <strong>absolute timelock</strong> (OP_CHECKLOCKTIMEVERIFY).
               It opens a path at block height N, or at a Unix time if N is 500,000,000 or more.
               Neither one ever closes a path. See <a href="guides/timelocks/" class="text-blue-600 hover:underline">Bitcoin timelocks</a>.
@@ -1759,7 +1762,7 @@ OP_ENDIF</pre>
               <span class="text-blue-600 mr-2">Q:</span> Can an AI assistant write Bithoven contracts?
             </h4>
             <p class="text-gray-700 pl-6">
-              <strong>A:</strong> Yes, if you give it the <a href="guides/language-reference/" class="text-blue-600 hover:underline">language reference</a>
+              <strong>A:</strong> It can help. AI models have seen little Bithoven, so give it the <a href="guides/language-reference/" class="text-blue-600 hover:underline">language reference</a> first
               and compile what it writes. Coding agents can install it as a skill with
               <code class="bg-gray-100 px-1 rounded">npx skills add ChrisCho-H/bithoven</code>.
               See <a href="guides/ai-assistants/" class="text-blue-600 hover:underline">Write contracts with an AI assistant</a> for a prompt and what to check.

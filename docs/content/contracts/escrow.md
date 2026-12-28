@@ -1,7 +1,7 @@
 ---
 title: 2-of-3 bitcoin escrow script with a timeout
 nav: Escrow
-description: Escrow bitcoin between buyer and seller with an arbiter who can never take the money. Complete 2-of-3 script with a timeout, and every way to spend it.
+description: Escrow bitcoin between buyer and seller with an arbiter who can never take the money alone. Complete 2-of-3 script with a timeout, and every way to spend it.
 order: 30
 ---
 A buyer pays into the contract. Buyer and seller release the money together. If they disagree, an arbiter sides with one of them. The arbiter alone can never take the money.
@@ -15,9 +15,9 @@ A buyer pays into the contract. Buyer and seller release the money together. If 
 | The goods arrive | Buyer and seller |
 | The buyer is right in a dispute | Buyer and arbiter |
 | The seller is right in a dispute | Seller and arbiter |
-| Nobody agrees and the arbiter is gone | The buyer alone, after 90 days |
+| 90 days have passed, whatever happened | The buyer alone |
 
-The seller should make sure the matter is settled before the 90 days are over, because then the buyer can take the money without anyone's agreement. The delay counts from the deposit, so choose it with the delivery time in mind.
+The last row is there in case the arbiter disappears, but the script cannot tell why the time has passed. The seller must be paid before the 90 days are over, because after that the buyer can take the money without anyone's agreement. The delay counts from the deposit, so choose it with the delivery time in mind.
 
 ## How to spend it
 

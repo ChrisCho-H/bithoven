@@ -9,7 +9,7 @@ Complete contracts, with programs that fund and spend them. The [contract librar
 They are here so that anyone can repeat the spends. Each private key is the SHA-256 of `bithoven demo key: <name>` and each secret is the SHA-256 of `bithoven demo secret: <name>`. **Anyone can take coins that you send to these contracts.** Before you use one:
 
 - Replace every public key. `segwit` and `legacy` take 33 bytes in hex, starting with `02` or `03`. `taproot` takes the same key without its first byte.
-- Replace every hash. Make a secret of 32 random bytes and hash those bytes as often as the contract does. Write the hash in hex without `0x`.
+- Replace every hash. Make a secret of 32 random bytes and hash those bytes in the same way as the contract does. Write the hash in hex without `0x`.
 
 [Fill in your own values from code](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/#use-your-own-keys), then go through [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/).
 

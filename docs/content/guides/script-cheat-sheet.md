@@ -8,7 +8,7 @@ The left column is Bithoven. The right column is the Bitcoin Script it compiles 
 
 {{opcodes}}
 
-`return` leaves the result on the stack, so the last check of a path is `OP_CHECKSIG` or `OP_CHECKMULTISIG`. `verify` adds the `VERIFY` form, which stops the script if the check fails.
+`return` leaves the result on the stack, so a path usually ends with `OP_CHECKSIG`, `OP_CHECKMULTISIG` or, for a taproot multisig, `OP_NUMEQUAL`. `verify` adds the `VERIFY` form, which stops the script if the check fails.
 
 ## How to read a compiled script
 
@@ -35,7 +35,7 @@ Bitcoin Script has no variables. Everything happens on a stack: data is pushed o
 | Multisig opcode | `OP_CHECKMULTISIG` | `OP_CHECKMULTISIG` | `OP_CHECKSIGADD` |
 | Item in the witness | 520 bytes | 520 bytes, 80 for nodes to relay it | 520 bytes, 80 for nodes to relay it |
 
-Bithoven 0.1.0 does not check these limits. Every contract on this site is far below them.
+Bithoven 0.1.0 checks the keys and the strings in your source, but not the size of the script, the number of opcodes or the number of keys. A script above those limits compiles but can never be spent. One above a relay limit needs a miner who includes it. Every contract on this site is within them.
 
 ## What Bitcoin Script cannot do
 

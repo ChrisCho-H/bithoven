@@ -58,4 +58,4 @@ Pick the one that the other side of your protocol uses. Lightning payment hashes
 - **A `0x` prefix on the hash.** `"0x..."` is read as text, so no secret will ever match. Write the hex digits alone: 64 for SHA-256, 40 for HASH160.
 - **A secret people can guess.** The hash of a word or a date can be found by trying them all. Use 32 random bytes.
 - **No way out.** If the secret is lost, so are the coins. An [HTLC](page:contracts/htlc) adds a refund after a timeout.
-- **Relying on the length.** This contract accepts any matching secret up to 520 bytes. That matters when the same secret must also work on another network: see [atomic swaps](page:contracts/atomic-swap#what-can-go-wrong).
+- **Relying on the length.** This contract accepts any matching secret up to 520 bytes, although nodes relay only up to 80. That matters when the same secret must also work on another network: see [atomic swaps](page:contracts/atomic-swap#what-can-go-wrong).

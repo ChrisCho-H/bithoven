@@ -56,7 +56,7 @@ Until a block height:
 
 ## Variation: a waiting period instead of a date
 
-`older` counts blocks from the moment the coins arrive, so every deposit has its own clock. This one waits about 30 days:
+`older` counts blocks from the one that confirmed the deposit, so every deposit has its own clock. This one waits about 30 days:
 
 ```bithoven
 pragma bithoven version 0.1.0;

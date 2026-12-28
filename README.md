@@ -91,7 +91,7 @@ pragma bithoven target segwit;
 }
 ```
 
-The keys and the hash are examples with a public private key and secret. [Use your own](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/#use-your-own-keys) before you send coins. [The HTLC page](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/) shows the witness for each path.
+These are demo values: the private keys and the secret behind them are published, so anyone could take coins sent to this contract. [Use your own](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/#use-your-own-keys) first. [The HTLC page](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/) shows the witness for each path.
 
 ## 🛠 Compilation
 
@@ -159,7 +159,7 @@ Beyond signatures, the analyzer covers these defect classes. Raw Bitcoin Script 
 | Control flow | A path with no `return`, an `if` with no `else`, code after a `return` | `NoReturn`, `UnreachableCode` |
 | | Stack declarations that do not match the spending paths | `DeclarationPathMismatch` |
 | Semantic security | A path that succeeds without a valid signature (`unbound-txid`, `useless-sig`) | `NoSigRequired`, `UselessSig` |
-| | A contract no witness can ever satisfy (`never-true`) | `DeadPath` |
+| | A contract that provably no witness can satisfy (`never-true`) | `DeadPath` |
 
 Names in parentheses are defect classes from BSHunter (Zheng et al., ICSE 2023), a study of defective scripts deployed on Bitcoin.
 
@@ -208,7 +208,7 @@ The full guide is at https://bithoven-lang.github.io/bithoven/docs/. Short answe
 
 ### Primitives
 
-- `older <n>`: Enforces a relative timelock (`OP_CHECKSEQUENCEVERIFY`), `0 ≤ n ≤ 65,535`.
+- `older <n>`: Enforces a relative timelock in blocks (`OP_CHECKSEQUENCEVERIFY`), `0 ≤ n ≤ 65,535`.
 - `after <n>`: Enforces an absolute timelock (`OP_CHECKLOCKTIMEVERIFY`), `0 ≤ n ≤ 4,294,967,295`. Below 500,000,000 it is a block height, from there on a Unix time in seconds.
 - `checksig(sig, "<pubkey>")`: Validates a signature against a public-key literal.
 - `checksig[m, (sig_1, "<pubkey_1>"), ..., (sig_n, "<pubkey_n>")]`: m-of-n multisig.
@@ -246,7 +246,7 @@ The refinement theorem rests on an explicit trusted base, chiefly that Bitcoin C
 
 Each figure can be reproduced with `cargo test` and `cargo bench`; [`tests/README.md`](./tests/README.md) maps every table to its command.
 
-**Scope.** Script-level resource limits (201 opcodes, 10,000-byte scripts, 1,000 stack items, 20 keys per multisig) are not enforced, so a very large contract can compile to an unspendable script. The same happens if one path has both a block height and a time in `after`, or if a hash is written with `0x`: see [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/). The differential validation covers SegWit; the contract library's tests also run legacy and taproot scripts under Bitcoin Core's consensus code. Keyless spending paths (bare hash locks, bare timelocks, anchor outputs) are rejected by design.
+**Scope.** Script-level resource limits (201 opcodes, 10,000-byte scripts, 1,000 stack items, 20 keys per multisig) are not enforced, so a very large contract or multisig can compile to an unspendable script. A path can also never be spent if it has both a block height and a time in `after`, or a hash written with `0x`: see [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/). The differential validation covers SegWit; the contract library's tests also run legacy and taproot scripts under Bitcoin Core's consensus code. Keyless spending paths (bare hash locks, bare timelocks, anchor outputs) are rejected by design.
 
 ## 🤝 Contributing
 
