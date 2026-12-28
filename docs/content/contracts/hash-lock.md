@@ -18,7 +18,7 @@ pragma bithoven target segwit;
 
 (preimage: string)
 {
-    return sha256(preimage) == "cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb";
+    return sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
 }
 ```
 

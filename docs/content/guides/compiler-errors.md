@@ -73,7 +73,7 @@ pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 (sig_alice: signature, preimage: string)
 {
-    verify sha256(preimage) == "cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb";
+    verify sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
     return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
 }
 ```
@@ -105,7 +105,7 @@ pragma bithoven target segwit;
 (preimage: string, sig_alice: signature)
 {
     verify len(preimage) == 32;
-    verify sha256(preimage) == "cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb";
+    verify sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
     return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
 }
 ```
