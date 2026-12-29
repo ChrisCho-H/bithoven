@@ -1,19 +1,26 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
+/*
+ * HTLC (hash time-locked contract)
+ *
+ * Bob can take the coins by revealing a secret. If he does not, Alice can take
+ * them back 1,000 blocks (about a week) after the deposit confirms.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: refund to Alice.
 (condition: bool, sig_alice: signature)
+// Path 2: Bob claims with the secret.
 (condition: bool, preimage: string, sig_bob: signature)
 {
-    // If want to spend if branch, condition witness item should be true.
     if condition {
-        // Relative locktime for 1000 block confirmation.
         older 1000;
-        // If locktime satisfied, alice can redeem by providing signature.
-        return checksig (sig_alice, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
     } else {
-        // Bob needs to provide secret preimage to unlock hash lock.
-        verify sha256 sha256 preimage == "53de742e2e323e3290234052a702458589c30d2c813bf9f866bef1b651c4e45f";
-        // If hashlock satisfied, bob can redeem by providing signature.
-        return checksig (sig_bob, "0345a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+        verify sha256(sha256(preimage)) == "c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
     }
 }

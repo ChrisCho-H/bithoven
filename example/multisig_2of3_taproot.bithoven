@@ -1,0 +1,25 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * 2-of-3 multisig (taproot)
+ *
+ * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKSIG and
+ * OP_CHECKSIGADD, because OP_CHECKMULTISIG is disabled in tapscript.
+ *
+ * The witness has one item per key: a signature, or an empty item for whoever
+ * does not sign. If Alice and Carol sign, it is
+ * [sig_carol, empty, sig_alice, script, control block].
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+        (sig_carol, "a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+    ];
+}

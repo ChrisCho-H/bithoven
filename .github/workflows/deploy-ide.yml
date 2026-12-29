@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "ide/**"
+      - "example/**"
   workflow_dispatch:
 
 permissions:
@@ -45,6 +46,12 @@ jobs:
 
       - name: Deploy IDE to GitHub Pages
         working-directory: ide
-        run: npm run deploy -- --repo https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        # The docs workflow can push to gh-pages at the same moment, and then this
+        # push is refused. The second try starts from the new state.
+        run: |
+          deploy() {
+            npm run deploy -- --repo https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+          }
+          deploy || deploy
         env:
           GITHUB_TOKEN: ${{ github.token }}

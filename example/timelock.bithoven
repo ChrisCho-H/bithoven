@@ -1,10 +1,18 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
+
+/*
+ * Lock coins until a block height
+ *
+ * Nobody, Alice included, can spend before block 1,050,000: the fifth halving,
+ * expected in 2028. `after` compiles to OP_CHECKLOCKTIMEVERIFY.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
 
 (sig_alice: signature)
 {
-    // Absolute locktime for 10000000 block height.
-    after 10000000;
-    // If locktime satisfied, alice can redeem by providing signature.
-    return checksig (sig_alice, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+    after 1050000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
 }

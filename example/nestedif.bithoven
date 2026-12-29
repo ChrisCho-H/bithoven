@@ -1,26 +1,43 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
 /*
-    This example is to show how complicated nested if/else can be achieved
-*/
-(condition: bool, sig_alice: signature, sig_carol: signature)
-(condition: bool, sig_alice: signature, preimage_dylan: string, sig_dylan: signature)
-(condition: bool, preimage_bob: string, sig_bob: signature)
+ * Nested if/else: a company treasury in three tiers
+ *
+ *   - Two officers together: any time.
+ *   - One officer with the recovery key: after 90 days without a move.
+ *   - The recovery key alone: after about a year without a move.
+ *
+ * Two conditionals give three paths, so there are three declarations, in the
+ * order the returns appear below. Each path lists only the flags it reads.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: both officers.
+(officers: bool, sig_ceo: signature, sig_cfo: signature)
+// Path 2: one officer and the recovery key, after 90 days.
+(officers: bool, assisted: bool, sig_recovery: signature, sig_ceo: signature, sig_cfo: signature)
+// Path 3: the recovery key alone, after a year.
+(officers: bool, assisted: bool, sig_recovery: signature)
 {
-    verify true;
-    if condition {
-        older 65535;
-        verify checksig (sig_alice, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
-        if true {
-            older 65535;
-            return checksig (sig_carol, "0245a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
-        } else {
-            verify sha256 sha256 preimage_dylan == "53de742e2e323e3290234052a702458589c30d2c813bf9f866bef1b651c4e45f";
-            return checksig (sig_dylan, "0345a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
-        }
-    } else {
-        verify sha256 sha256 preimage_bob == "53de742e2e323e3290234052a702458589c30d2c813bf9f866bef1b651c4e45f";
-        return checksig (sig_bob, "0345a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
-    }
+    if officers {
+        return checksig[2,
+            (sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d"),
+            (sig_cfo, "037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094")
+        ];
+    } else {
+        if assisted {
+            older 12960;
+            verify checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+            return checksig[1,
+                (sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d"),
+                (sig_cfo, "037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094")
+            ];
+        } else {
+            older 52560;
+            return checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+        }
+    }
 }

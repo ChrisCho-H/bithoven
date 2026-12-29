@@ -1,0 +1,34 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Multisig that relaxes over time
+ *
+ * All three keys are needed at first. Once the coins have sat still for 90
+ * days (12,960 blocks), any two are enough, so one lost key does not freeze
+ * the money.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: all three keys, at any time.
+(all_sign: bool, sig_alice: signature, sig_bob: signature, sig_carol: signature)
+// Path 2: any two keys, after 90 days.
+(all_sign: bool, sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    if all_sign {
+        return checksig[3,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    } else {
+        older 12960;
+        return checksig[2,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    }
+}

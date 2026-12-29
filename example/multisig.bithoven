@@ -1,10 +1,21 @@
-pragma bithoven version 0.0.1;
-// Multisig uses different opcode for segwit(OP_CHECKMULTISIG) and taproot(OP_CHECKSIGADD).
+pragma bithoven version 0.1.0;
 pragma bithoven target taproot;
+
+/*
+ * 2-of-2 multisig (taproot)
+ *
+ * Alice and Bob must both sign. Taproot has no OP_CHECKMULTISIG, so this
+ * compiles to OP_CHECKSIG and OP_CHECKSIGADD. Taproot keys are 32 bytes
+ * (x-only), one byte shorter than SegWit keys.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
 
 (sig_alice: signature, sig_bob: signature)
 {
-    // multisig use same "checksig" syntax, but different operand comes.
-    // [number of signature required, (sig, pubkey)*]
-    return checksig [2, (sig_alice, "45a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212"), (sig_bob, "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")];
+    return checksig[2,
+        (sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+    ];
 }

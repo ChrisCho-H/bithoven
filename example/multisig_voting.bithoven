@@ -1,48 +1,36 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
 /*
- * Multi-Signature Voting Contract (2-of-3 Threshold)
- * 
- * Enables democratic decision-making requiring approval from at least 2 out of 3 parties.
- * Use cases: DAO treasury, joint custody, board approvals, multi-stakeholder funds
- * 
- * - Execute: Any 2 of the 3 parties can approve spending
- * - Emergency: All 3 parties together can override immediately
- * 
- * This showcases:
- * - Multi-signature threshold logic (2-of-3, 3-of-3)
- * - Different approval levels for different scenarios
- * - Democratic governance pattern
+ * Shared fund: two of three after a day, or all three at once
+ *
+ * Any two of the three parties can spend coins that have been here for at
+ * least a day (144 blocks). All three together can spend at any time.
+ *
+ * The day counts from the deposit, not from the vote. It gives the third party
+ * time to notice new coins, not time to object to a payment.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
  */
 
-// Path 1: Standard approval (2-of-3 multi-sig with timelock)
-(approval_type: bool, sig_a: signature, sig_b: signature, sig_c: signature)
-
-// Path 2: Emergency override (all 3 parties, no timelock)
-(approval_type: bool, sig_a_emerg: signature, sig_b_emerg: signature, sig_c_emerg: signature)
-
+// Path 1: any two, once the coins are a day old.
+(two_approve: bool, sig_a: signature, sig_b: signature, sig_c: signature)
+// Path 2: all three, at any time.
+(two_approve: bool, sig_a: signature, sig_b: signature, sig_c: signature)
 {
-    // Check approval type
-    if approval_type {
-        // Standard 2-of-3 approval with 1-day waiting period for security
-        older 144;  // 1 day = 144 blocks
-        
-        // Verify at least 2 of 3 signatures (using 2-of-3 multisig)
-        // Provide 2 valid signatures corresponding to any 2 of the 3 parties
+    if two_approve {
+        older 144;
         return checksig[2,
-            (sig_a, "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
-            (sig_b, "03c9f4836b9a4f77fc0d81f7bcb01b7f1b35916864b9476c241ce9fc198bd25432"),
-            (sig_c, "02a1633cafcc01ebfb6d78e39f687a1f0995c62fc95f51ead10a02ee0be551b5dc")
+            (sig_a, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_b, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_c, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
         ];
-    }
-    else {
-        // Emergency path: all 3 parties agree, can execute immediately (no timelock)
-        // Require all 3 signatures (3-of-3 multisig)
+    } else {
         return checksig[3,
-            (sig_a_emerg, "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
-            (sig_b_emerg, "03c9f4836b9a4f77fc0d81f7bcb01b7f1b35916864b9476c241ce9fc198bd25432"),
-            (sig_c_emerg, "02a1633cafcc01ebfb6d78e39f687a1f0995c62fc95f51ead10a02ee0be551b5dc")
+            (sig_a, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_b, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_c, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
         ];
     }
 }

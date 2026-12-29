@@ -1,10 +1,21 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
+
+/*
+ * Hash lock
+ *
+ * Alice can spend only by revealing a secret that matches the hash. The
+ * signature is needed too: once the secret appears in a transaction, everyone
+ * can read it, but only Alice can sign.
+ *
+ * If the secret is lost, the coins are lost. htlc.bithoven adds a refund.
+ *
+ * Demo key and hash: the private key and the secret are public, so anyone
+ * could take coins sent here. Replace both (see example/README.md).
+ */
 
 (preimage: string, sig_alice: signature)
 {
-    // Alice needs to provide secret preimage to unlock hash lock.
-    verify sha256 sha256 preimage == "53de742e2e323e3290234052a702458589c30d2c813bf9f866bef1b651c4e45f";
-    // If hashlock satisfied, alice can redeem by providing signature.
-    return checksig (sig_alice, "0345a6b3f8eeab8e88501a9a25391318dce9bf35e24c377ee82799543606bf5212");
+    verify sha256(sha256(preimage)) == "cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb";
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
 }

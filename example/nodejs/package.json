@@ -1,0 +1,15 @@
+{
+  "name": "bithoven-nodejs-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "htlc": "node spend-htlc.mjs",
+    "taproot": "node spend-taproot-multisig.mjs"
+  },
+  "dependencies": {
+    "@bitcoinerlab/secp256k1": "^2.0.0",
+    "bithoven": "^0.1.0",
+    "bitcoinjs-lib": "^7.0.0",
+    "ecpair": "^3.0.0"
+  }
+}

@@ -1,0 +1,855 @@
+{
+  "examples": [
+    {
+      "id": "singlesig",
+      "title": "Single signature",
+      "summary": "One key controls the coins.",
+      "category": "Basics",
+      "difficulty": "beginner",
+      "icon": "✍️",
+      "page": "single-signature",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Spend",
+          "who": "Alice, at any time",
+          "witness": [
+            "sig_alice = signature(alice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hashlock",
+      "title": "Hash lock",
+      "summary": "Alice spends by revealing a secret and signing.",
+      "category": "Basics",
+      "difficulty": "beginner",
+      "icon": "🔒",
+      "page": "hash-lock",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Reveal",
+          "who": "Alice, with the secret",
+          "witness": [
+            "preimage = secret(hashlock)",
+            "sig_alice = signature(alice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timelock",
+      "title": "Lock until a block height",
+      "summary": "Nobody can spend before block 1,050,000.",
+      "category": "Basics",
+      "difficulty": "beginner",
+      "icon": "⏰",
+      "page": "timelock",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Spend",
+          "who": "Alice, from block 1,050,000",
+          "after": 1050000,
+          "witness": [
+            "sig_alice = signature(alice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timelock_date",
+      "title": "Lock until a date",
+      "summary": "Nobody can spend before 1 January 2030.",
+      "category": "Basics",
+      "difficulty": "beginner",
+      "icon": "📅",
+      "page": "timelock",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Spend",
+          "who": "Alice, from 1 January 2030",
+          "after": 1893456000,
+          "witness": [
+            "sig_alice = signature(alice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "htlc",
+      "title": "HTLC (hash time-locked contract)",
+      "summary": "Bob claims with a secret, or Alice is refunded after 1,000 blocks.",
+      "category": "Swaps and payment channels",
+      "difficulty": "intermediate",
+      "icon": "⚡",
+      "page": "htlc",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Refund",
+          "who": "Alice, 1,000 blocks after the deposit",
+          "older": 1000,
+          "witness": [
+            "condition = true",
+            "sig_alice = signature(alice)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Claim",
+          "who": "Bob, with the secret",
+          "witness": [
+            "condition = false",
+            "preimage = secret(htlc)",
+            "sig_bob = signature(bob)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "atomic_swap",
+      "title": "Atomic swap",
+      "summary": "Swap BTC for coins on another chain without trusting the other side.",
+      "category": "Swaps and payment channels",
+      "difficulty": "intermediate",
+      "icon": "🔄",
+      "page": "atomic-swap",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Redeem",
+          "who": "Bob, with the secret",
+          "witness": [
+            "is_redeem = true",
+            "preimage = secret(atomic swap)",
+            "sig_bob = signature(bob)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Refund",
+          "who": "Alice, 288 blocks after the deposit",
+          "older": 288,
+          "witness": [
+            "is_redeem = false",
+            "sig_alice = signature(alice)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "submarine_swap",
+      "title": "Submarine swap",
+      "summary": "Pay a Lightning invoice with on-chain bitcoin.",
+      "category": "Swaps and payment channels",
+      "difficulty": "advanced",
+      "icon": "🌊",
+      "page": "submarine-swap",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Claim",
+          "who": "The provider, with the payment preimage",
+          "witness": [
+            "claim = true",
+            "preimage = secret(submarine swap)",
+            "sig_provider = signature(provider)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Refund",
+          "who": "The user, from block 1,000,000",
+          "after": 1000000,
+          "witness": [
+            "claim = false",
+            "sig_user = signature(user)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "payment_channel",
+      "title": "One-way payment channel",
+      "summary": "Pay many times off-chain, settle once, or get a refund after a deadline.",
+      "category": "Swaps and payment channels",
+      "difficulty": "advanced",
+      "icon": "💸",
+      "page": "payment-channel",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Close",
+          "who": "The payer and the payee, at any time",
+          "witness": [
+            "sig_payer = signature(payer)",
+            "close = true",
+            "sig_payee = signature(payee)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Refund",
+          "who": "The payer, from 1 January 2030",
+          "after": 1893456000,
+          "witness": [
+            "sig_payer = signature(payer)",
+            "close = false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lightning_to_local",
+      "title": "Lightning delayed output (to_local)",
+      "summary": "A node's own balance after it closes a channel alone.",
+      "category": "Swaps and payment channels",
+      "difficulty": "advanced",
+      "icon": "🌩️",
+      "page": "lightning-to-local",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Penalty",
+          "who": "The other side, with the revocation key",
+          "witness": [
+            "penalty = true",
+            "sig_revocation = signature(revocation)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Own balance",
+          "who": "The node, 144 blocks after the close",
+          "older": 144,
+          "witness": [
+            "penalty = false",
+            "sig_local_delayed = signature(local delayed)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multisig_2of3",
+      "title": "2-of-3 multisig (SegWit)",
+      "summary": "Any two of three keys can spend.",
+      "category": "Multisig",
+      "difficulty": "beginner",
+      "icon": "👥",
+      "page": "2-of-3-multisig",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Alice and Bob",
+          "who": "Alice and Bob, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Alice and Carol",
+          "who": "Alice and Carol, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Bob and Carol",
+          "who": "Bob and Carol, at any time",
+          "witness": [
+            "sig_bob = signature(bob)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multisig_2of3_taproot",
+      "title": "2-of-3 multisig (taproot)",
+      "summary": "Any two of three keys can spend, using OP_CHECKSIGADD.",
+      "category": "Multisig",
+      "difficulty": "intermediate",
+      "icon": "👥",
+      "page": "2-of-3-multisig",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Alice and Bob",
+          "who": "Alice and Bob, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)",
+            "sig_carol = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Alice and Carol",
+          "who": "Alice and Carol, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_bob = empty",
+            "sig_carol = signature(carol)"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Bob and Carol",
+          "who": "Bob and Carol, at any time",
+          "witness": [
+            "sig_alice = empty",
+            "sig_bob = signature(bob)",
+            "sig_carol = signature(carol)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multisig_2of3_legacy",
+      "title": "2-of-3 multisig (legacy P2SH)",
+      "summary": "The same 2-of-3 for an old-style address.",
+      "category": "Multisig",
+      "difficulty": "beginner",
+      "icon": "👥",
+      "page": "2-of-3-multisig",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Alice and Bob",
+          "who": "Alice and Bob, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Alice and Carol",
+          "who": "Alice and Carol, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Bob and Carol",
+          "who": "Bob and Carol, at any time",
+          "witness": [
+            "sig_bob = signature(bob)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multisig",
+      "title": "2-of-2 multisig (taproot)",
+      "summary": "Alice and Bob must both sign.",
+      "category": "Multisig",
+      "difficulty": "beginner",
+      "icon": "🤝",
+      "page": "2-of-3-multisig",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Spend",
+          "who": "Alice and Bob, at any time",
+          "witness": [
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decaying_multisig",
+      "title": "Multisig that relaxes over time",
+      "summary": "Three of three keys at first, any two after 90 days.",
+      "category": "Multisig",
+      "difficulty": "intermediate",
+      "icon": "⏳",
+      "page": "decaying-multisig",
+      "spends": [
+        {
+          "path": 1,
+          "name": "All three",
+          "who": "Alice, Bob and Carol, at any time",
+          "witness": [
+            "all_sign = true",
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Two of three",
+          "who": "Any two (here Alice and Carol), 12,960 blocks after the deposit",
+          "older": 12960,
+          "witness": [
+            "all_sign = false",
+            "sig_alice = signature(alice)",
+            "sig_carol = signature(carol)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "multisig_voting",
+      "title": "Shared fund with two thresholds",
+      "summary": "Two of three keys after a day, or all three at once.",
+      "category": "Multisig",
+      "difficulty": "intermediate",
+      "icon": "🗳️",
+      "page": "shared-treasury",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Two of three",
+          "who": "Any two (here Alice and Bob), 144 blocks after the deposit",
+          "older": 144,
+          "witness": [
+            "two_approve = true",
+            "sig_a = signature(alice)",
+            "sig_b = signature(bob)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "All three",
+          "who": "All three, at any time",
+          "witness": [
+            "two_approve = false",
+            "sig_a = signature(alice)",
+            "sig_b = signature(bob)",
+            "sig_c = signature(carol)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recovery_wallet",
+      "title": "Recovery key (dead man's switch)",
+      "summary": "The owner any time, or a recovery key after a year without a move.",
+      "category": "Wallets and inheritance",
+      "difficulty": "intermediate",
+      "icon": "🛟",
+      "page": "inheritance",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Owner",
+          "who": "The owner, at any time",
+          "witness": [
+            "sig_owner = signature(owner)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Recovery",
+          "who": "The recovery key, 52,560 blocks after the last move",
+          "older": 52560,
+          "witness": [
+            "sig_owner = empty",
+            "sig_recovery = signature(recovery)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inheritance",
+      "title": "Inheritance in three stages",
+      "summary": "Owner, then heir with a secret, then lawyer and auditor.",
+      "category": "Wallets and inheritance",
+      "difficulty": "advanced",
+      "icon": "👨‍👩‍👧",
+      "page": "inheritance",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Owner",
+          "who": "The owner, at any time",
+          "witness": [
+            "sig_owner = signature(owner)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Heir",
+          "who": "The heir with the secret, 26,280 blocks after the last move",
+          "older": 26280,
+          "witness": [
+            "sig_owner = empty",
+            "secret = secret(inheritance)",
+            "sig_heir = signature(heir)"
+          ]
+        },
+        {
+          "path": 3,
+          "name": "Lawyer and auditor",
+          "who": "Both together, 52,560 blocks after the last move",
+          "older": 52560,
+          "witness": [
+            "sig_owner = empty",
+            "secret = empty",
+            "sig_heir = empty",
+            "sig_lawyer = signature(lawyer)",
+            "sig_auditor = signature(auditor)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "taproot_recovery",
+      "title": "Taproot wallet with a recovery path",
+      "summary": "Everyday spends look like normal payments; recovery waits a year.",
+      "category": "Wallets and inheritance",
+      "difficulty": "advanced",
+      "icon": "🌱",
+      "page": "inheritance",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Recovery",
+          "who": "The recovery key, 52,560 blocks after the last move",
+          "older": 52560,
+          "witness": [
+            "sig_recovery = signature(recovery)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "two_factor_wallet",
+      "title": "Two-factor wallet",
+      "summary": "You and a co-signer, or you alone after 90 days.",
+      "category": "Wallets and inheritance",
+      "difficulty": "intermediate",
+      "icon": "🔐",
+      "page": "two-factor-wallet",
+      "spends": [
+        {
+          "path": 1,
+          "name": "With the service",
+          "who": "The user and the service, at any time",
+          "witness": [
+            "sig_user = signature(user)",
+            "with_service = true",
+            "sig_service = signature(service)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Alone",
+          "who": "The user, 12,960 blocks after the deposit",
+          "older": 12960,
+          "witness": [
+            "sig_user = signature(user)",
+            "with_service = false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vault",
+      "title": "Vault (unvaulting step)",
+      "summary": "The hot key waits a day; the cold key can step in meanwhile.",
+      "category": "Wallets and inheritance",
+      "difficulty": "advanced",
+      "icon": "🏦",
+      "page": "vault",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Withdraw",
+          "who": "The hot key, 144 blocks after the coins arrive",
+          "older": 144,
+          "witness": [
+            "withdraw = true",
+            "sig_hot = signature(hot)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Take back",
+          "who": "The cold key, at any time",
+          "witness": [
+            "withdraw = false",
+            "sig_cold = signature(cold)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "escrow_timeout",
+      "title": "2-of-3 escrow with a timeout",
+      "summary": "Any two of buyer, seller and arbiter, or the buyer alone after 90 days.",
+      "category": "Escrow and business",
+      "difficulty": "intermediate",
+      "icon": "⚖️",
+      "page": "escrow",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Buyer and seller",
+          "who": "Buyer and seller agree, at any time",
+          "witness": [
+            "two_agree = true",
+            "sig_buyer = signature(buyer)",
+            "sig_seller = signature(seller)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Buyer and arbiter",
+          "who": "The arbiter sides with the buyer, at any time",
+          "witness": [
+            "two_agree = true",
+            "sig_buyer = signature(buyer)",
+            "sig_arbiter = signature(arbiter)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 1,
+          "name": "Seller and arbiter",
+          "who": "The arbiter sides with the seller, at any time",
+          "witness": [
+            "two_agree = true",
+            "sig_seller = signature(seller)",
+            "sig_arbiter = signature(arbiter)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Buyer alone",
+          "who": "The buyer, 12,960 blocks after the deposit",
+          "older": 12960,
+          "witness": [
+            "two_agree = false",
+            "sig_buyer = signature(buyer)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "escrow",
+      "title": "Escrow with an arbiter",
+      "summary": "Release at any time, arbiter refund after 30 days.",
+      "category": "Escrow and business",
+      "difficulty": "advanced",
+      "icon": "🧑‍⚖️",
+      "page": "escrow",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Buyer and seller",
+          "who": "Buyer and seller agree, at any time",
+          "witness": [
+            "sig_buyer = signature(buyer)",
+            "sig_seller = signature(seller)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Buyer and arbiter",
+          "who": "Refund, 4,320 blocks after the deposit",
+          "older": 4320,
+          "witness": [
+            "sig_buyer = signature(buyer)",
+            "sig_seller = empty",
+            "sig_arbiter = signature(arbiter)"
+          ]
+        },
+        {
+          "path": 3,
+          "name": "Seller and arbiter",
+          "who": "Release, at any time",
+          "witness": [
+            "sig_buyer = empty",
+            "sig_seller = signature(seller)",
+            "sig_arbiter = signature(arbiter)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vesting",
+      "title": "Vesting with clawback",
+      "summary": "The employee from a date, or the company with a trustee at any time.",
+      "category": "Escrow and business",
+      "difficulty": "intermediate",
+      "icon": "📈",
+      "page": "vesting",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Vested",
+          "who": "The employee, from 1 January 2030",
+          "after": 1893456000,
+          "witness": [
+            "vested = true",
+            "sig_employee = signature(employee)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Clawback",
+          "who": "The company and the trustee, at any time",
+          "witness": [
+            "vested = false",
+            "sig_company = signature(company)",
+            "sig_trustee = signature(trustee)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "partnership",
+      "title": "Business partners with a backup",
+      "summary": "Both partners, or one partner with their lawyer from a date.",
+      "category": "Escrow and business",
+      "difficulty": "intermediate",
+      "icon": "💼",
+      "page": "shared-treasury",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Both partners",
+          "who": "Alice and Bob, at any time",
+          "witness": [
+            "both_partners = true",
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Lenny and Alice",
+          "who": "Lenny and either partner (here Alice), from 1 January 2030",
+          "after": 1893456000,
+          "witness": [
+            "both_partners = false",
+            "sig_lenny = signature(lenny)",
+            "sig_alice = signature(alice)",
+            "(extra item) = empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nestedif",
+      "title": "Company treasury in three tiers",
+      "summary": "Nested if/else: two officers, then one with a recovery key, then the recovery key.",
+      "category": "Escrow and business",
+      "difficulty": "advanced",
+      "icon": "🏢",
+      "page": "shared-treasury",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Two officers",
+          "who": "CEO and CFO, at any time",
+          "witness": [
+            "officers = true",
+            "sig_ceo = signature(ceo)",
+            "sig_cfo = signature(cfo)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "One officer and recovery key",
+          "who": "Either officer (here the CFO) with the recovery key, after 12,960 blocks",
+          "older": 12960,
+          "witness": [
+            "officers = false",
+            "assisted = true",
+            "sig_recovery = signature(recovery)",
+            "sig_cfo = signature(cfo)",
+            "(extra item) = empty"
+          ]
+        },
+        {
+          "path": 3,
+          "name": "Recovery key alone",
+          "who": "The recovery key, after 52,560 blocks",
+          "older": 52560,
+          "witness": [
+            "officers = false",
+            "assisted = false",
+            "sig_recovery = signature(recovery)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prediction_market",
+      "title": "Bet settled by an oracle",
+      "summary": "The winner claims with a secret the oracle reveals.",
+      "category": "Oracles",
+      "difficulty": "advanced",
+      "icon": "🎲",
+      "page": "oracle-bet",
+      "spends": [
+        {
+          "path": 1,
+          "name": "Outcome A",
+          "who": "Alice with secret A, 1,008 blocks after the deposit",
+          "older": 1008,
+          "witness": [
+            "secret_a = secret(outcome a)",
+            "sig_alice = signature(alice)"
+          ]
+        },
+        {
+          "path": 2,
+          "name": "Outcome B",
+          "who": "Bob with secret B, 1,008 blocks after the deposit",
+          "older": 1008,
+          "witness": [
+            "secret_a = empty",
+            "secret_b = secret(outcome b)",
+            "sig_bob = signature(bob)"
+          ]
+        },
+        {
+          "path": 3,
+          "name": "No answer",
+          "who": "Alice and Bob together, 4,320 blocks after the deposit",
+          "older": 4320,
+          "witness": [
+            "secret_a = empty",
+            "secret_b = empty",
+            "sig_alice = signature(alice)",
+            "sig_bob = signature(bob)"
+          ]
+        }
+      ]
+    }
+  ]
+}

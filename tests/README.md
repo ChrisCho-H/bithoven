@@ -133,8 +133,20 @@ Reports median and p95 compilation time for accepted contracts, median for rejec
 
 ---
 
+## Beyond the Paper — The Example Contracts
+
+Spends every path of every contract in `example/` under Bitcoin Core consensus, for `legacy`, `segwit` and `taproot`.
+
+```sh
+cargo test --release --test example_spends
+```
+
+`example/examples.json` lists the spends. Each one must be accepted, and must be rejected once it is broken: one block or second too early, a missing signature, a signature by another key, a wrong secret, or a flipped branch flag. The documentation shows the same witnesses.
+
+---
+
 ## What the Artifact Does Not Check (Scope Boundaries)
 
 - **Bitcoin's script-level resource limits:** `MAX_SCRIPT_SIZE` (10,000 bytes), `MAX_OPS_PER_SCRIPT` (201 counted opcodes), `MAX_STACK_SIZE` (1,000 items), and `MAX_PUBKEYS_PER_MULTISIG` (20) are properties of the emitted script, not of the typing derivation. A program large enough to cross one (e.g., a conjunction of 42 `checksig`s) compiles but its script is unspendable. Proposition 1 therefore carries these limits as an explicit hypothesis.
-- **Taproot against consensus:** `libbitcoinconsensus` exposes no taproot verification flag, so the taproot clauses of C are compiled and checked against expected output but never executed. The same holds for the dummy-element, below-threshold, and empty-signature positions of Lemma 1(b).
+- **Taproot against consensus:** the differential campaign generates `segwit` programs only, so it compiles the taproot clauses of C and checks them against expected output but never executes them. (`tests/example_spends.rs`, above, does run taproot scripts under consensus, but only those of the examples.) The same holds for the dummy-element, below-threshold, and empty-signature positions of Lemma 1(b).
 - **Coverage of the generator:** §VI-D details the clauses the campaign reaches only partially. The generator emits `segwit` programs, supplies the empty vector at dissatisfied signature positions, and applies hashes and `len` to bare variables.

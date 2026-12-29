@@ -10,4 +10,6 @@ export default defineConfig({
     topLevelAwait(), // Add the top-level-await plugin
   ],
   base: "/bithoven/ide",
+  // The examples live in ../example.
+  server: { fs: { allow: [".."] } },
 });

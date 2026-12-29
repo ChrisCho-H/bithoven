@@ -5,15 +5,18 @@ edition = "2021"
 description = "A smart contract language for composing powerful and secure instruments on Bitcoin."
 license = "MIT"
 repository = "https://github.com/ChrisCho-H/bithoven"
-homepage = "https://github.com/ChrisCho-H/bithoven"
+homepage = "https://bithoven-lang.github.io/bithoven/docs/"
 documentation = "https://docs.rs/bithoven"
 readme = "README.md"
-keywords = ["bitcoin", "compiler", "smart-contracts", "blockchain"]
+keywords = ["bitcoin", "bitcoin-script", "compiler", "smart-contracts", "blockchain"]
 categories = ["compilers", "command-line-utilities"]
 exclude = [
     "ide/**/*",
     "pkg/**/*",
     "example/**/*",
+    "docs/**",
+    "skills/**",
+    "AGENTS.md",
     ".github",
     ".DS_Store",
     ".cargo",

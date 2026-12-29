@@ -1,0 +1,32 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * One-way payment channel (BIP-65 style)
+ *
+ * The payer locks coins here, then pays off-chain: each payment is a new
+ * version of one transaction that gives the payee a little more, signed by the
+ * payer and handed over without broadcasting it. The payee signs and
+ * broadcasts the last version before the deadline. After the deadline
+ * (2030-01-01) the payer can take back whatever is still here.
+ *
+ * Payments go in one direction only. Lightning channels add revocation to pay
+ * both ways: see lightning_to_local.bithoven.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: payer and payee close the channel, at any time.
+(sig_payer: signature, close: bool, sig_payee: signature)
+// Path 2: the payer is refunded after the deadline.
+(sig_payer: signature, close: bool)
+{
+    verify checksig(sig_payer, "02df099e4379e8a151f692b677a98e53b476730f0ecbc14c34463dcf1a30be5c56");
+    if close {
+        return checksig(sig_payee, "03ccfb7e3786292b584cf85af7337159a7b446bd874c1096e6f1fcfa82925b6604");
+    } else {
+        after 1893456000;
+        return true;
+    }
+}

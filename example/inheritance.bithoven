@@ -1,30 +1,42 @@
-pragma bithoven version 0.0.1;
+pragma bithoven version 0.1.0;
 pragma bithoven target segwit;
 
+/*
+ * Inheritance in three stages
+ *
+ *   - The owner can spend at any time.
+ *   - After about 6 months without a move, the heir can spend with a secret
+ *     that the owner left them, for example in a will.
+ *   - After about a year, a lawyer and an auditor can spend together, in case
+ *     the heir cannot.
+ *
+ * Both delays count from the owner's last move. An `older` delay cannot exceed
+ * 65,535 blocks, about 15 months.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: the owner.
 (sig_owner: signature)
+// Path 2: the heir. sig_owner is empty here.
 (sig_owner: signature, secret: string, sig_heir: signature)
-(sig_owner: signature, secret: string, sig_heir: signature, sig_lawyer: signature, sig_audit: signature)
-{   
-    // Owner can redeem only by providing signature.
-    if checksig(sig_owner,
-        "03daed4f2be3a8bf278e70132fb0beb7522f570e144bf615c07e996d443dee8729") {
+// Path 3: lawyer and auditor. sig_owner, secret and sig_heir are empty here.
+(sig_owner: signature, secret: string, sig_heir: signature, sig_lawyer: signature, sig_auditor: signature)
+{
+    if checksig(sig_owner, "03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982") {
+        return true;
+    } else {
+        older 26280;
+        if sha256(secret) == "1306053c4c4e10385f487cbb39698626475b949640eea239c8b332748e5f65c2"
+            && checksig(sig_heir, "027bcab206f04628d3afe398262b39dc6d4b3fbca32f87aa72eb74cb74f658e518") {
             return true;
-    } 
-    else {
-        // Heir can redeem after 1000 block confirmation.
-        older 1000;
-        // For heir to redeem, he needs to provide both signature and secret.
-        if sha256(secret) == "daed4f2be3a8bf278e70132fb0beb7522f570e144bf615c07e996d443dee8729" 
-            && checksig(sig_heir, "0344d2b4706fee04f8718f3a411c9df0503cc7bc83488128187b016f12bfd36f4d") {
-                return true;
-        } 
-        else {
-            // Lawyer can redeem after 10000 block confirmation.
-            older 10000; 
-            // Lawyer and auditor needs to multisig.
-            return checksig[2, 
-                (sig_lawyer, "03daed4f2be3a8bf278e70132fb0beb7522f570e144bf615c07e996d443dee8729"), 
-                    (sig_audit, "03daed4f2be3a8bf278e70132fb0beb7522f570e144bf615c07e996d443dee8729")];
+        } else {
+            older 52560;
+            return checksig[2,
+                (sig_lawyer, "025a3dc8f8534694ca65a65d4612678eff30ed60e154da9a41b27fd0518b25c4cf"),
+                (sig_auditor, "03aaebee4e750ad0fa04738bb1ce214d5ad737aefc731c19c70bc8b12214ae58f5")
+            ];
         }
     }
 }

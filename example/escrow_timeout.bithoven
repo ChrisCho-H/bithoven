@@ -1,0 +1,31 @@
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * 2-of-3 escrow with a timeout
+ *
+ * Any two of buyer, seller and arbiter can move the coins at any time. From 90
+ * days (12,960 blocks) after the deposit confirms, the buyer can also take them
+ * back alone. That covers an arbiter who disappears, but it does not depend on
+ * a dispute: the seller must be paid before then.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: any two of the three.
+(two_agree: bool, sig_buyer: signature, sig_seller: signature, sig_arbiter: signature)
+// Path 2: the buyer alone, after 90 days.
+(two_agree: bool, sig_buyer: signature)
+{
+    if two_agree {
+        return checksig[2,
+            (sig_buyer, "038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a"),
+            (sig_seller, "02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053"),
+            (sig_arbiter, "02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4")
+        ];
+    } else {
+        older 12960;
+        return checksig(sig_buyer, "038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a");
+    }
+}
