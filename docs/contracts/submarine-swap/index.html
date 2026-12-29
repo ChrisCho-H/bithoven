@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submarine swap script: pay Lightning with on-chain bitcoin | Bithoven</title>
+<meta name="description" content="Pay a Lightning invoice from an on-chain address. Complete submarine swap script with HASH160 and a refund height, and which direction is safe.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Submarine swap script: pay Lightning with on-chain bitcoin">
+<meta property="og:description" content="Pay a Lightning invoice from an on-chain address. Complete submarine swap script with HASH160 and a refund height, and which direction is safe.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Submarine swap script: pay Lightning with on-chain bitcoin","description":"Pay a Lightning invoice from an on-chain address. Complete submarine swap script with HASH160 and a refund height, and which direction is safe.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Submarine swap","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/" aria-current="page">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Submarine swap script: pay Lightning with on-chain bitcoin</h1>
+<p>A submarine swap pays a Lightning invoice with coins from an ordinary on-chain wallet. A provider pays the invoice and takes the on-chain coins with the payment&#39;s own secret, so neither side has to trust the other.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Submarine swap: pay a Lightning invoice with on-chain bitcoin
+ *
+ * The user locks coins here. The provider pays the user's Lightning invoice,
+ * learns the payment preimage, and uses it to take the coins. If the invoice
+ * is never paid, the user takes the coins back at the timeout height.
+ *
+ * The hash is HASH160 of the preimage, which is RIPEMD-160 of the invoice's
+ * payment hash. Set the timeout to a height that comes after the Lightning
+ * payment's own timeout.
+ *
+ * Do not use this contract for the opposite direction, Lightning to on-chain.
+ * There the user picks the secret, and Bithoven 0.1.0 cannot require it to be
+ * 32 bytes, the only length Lightning accepts.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: the provider claims with the payment preimage.</span>
+(claim: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_provider: <span class="type">signature</span>)
+<span class="comment">// Path 2: the user is refunded after the timeout.</span>
+(claim: <span class="type">bool</span>, sig_user: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> claim {
+        <span class="keyword">verify</span> <span class="function">ripemd160</span>(<span class="function">sha256</span>(preimage)) == <span class="string">&quot;2c07cb25434c376405007f5e6b1c5b1955e15f76&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_provider, <span class="string">&quot;03e52d801d8a244ad50bdc18de85544954c2ed5e5bba0459239da3d98ffca82ff1&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">after</span> <span class="number">1000000</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_user, <span class="string">&quot;03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=submarine_swap">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/submarine_swap.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<ol>
+<li>The user has a Lightning invoice to pay. It contains a payment hash.</li>
+<li>The user sends coins to this contract, built with that hash, the provider&#39;s key and a refund height.</li>
+<li>The provider sees the deposit confirm and pays the invoice. Paying it reveals the preimage.</li>
+<li>The provider claims the coins with the preimage.</li>
+<li>If the provider never pays, the user takes the coins back at the refund height.</li>
+</ol>
+<h2 id="from-payment-hash-to-contract">From payment hash to contract</h2>
+<p>The contract stores RIPEMD-160 of the payment hash, which saves 12 bytes. The payment hash is already a SHA-256 hash, so hash it once more:</p>
+<pre class="code" data-language="js"><code><span class="keyword">import</span> { createHash } <span class="keyword">from</span> <span class="string">&quot;node:crypto&quot;</span>;
+
+<span class="keyword">const</span> paymentHash = <span class="string">&quot;...&quot;</span>; <span class="comment">// 64 hex digits, from the invoice</span>
+<span class="keyword">const</span> hash160 = createHash(<span class="string">&quot;ripemd160&quot;</span>).update(Buffer.<span class="keyword">from</span>(paymentHash, <span class="string">&quot;hex&quot;</span>)).digest(<span class="string">&quot;hex&quot;</span>);</code></pre>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Claim</td><td>The provider, with the payment preimage</td><td>nothing special</td><td><code>sig_provider</code>, <code>preimage</code> (the secret), <code>01</code> (claim is true), script</td><td>137 vB</td></tr>
+<tr><td>Refund</td><td>The user, from block 1,000,000</td><td><code>nLockTime</code> ≥ 1000000, <code>nSequence</code> below <code>0xffffffff</code></td><td><code>sig_user</code>, empty (claim is false), script</td><td>128 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 105 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_HASH160</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of preimage&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUALVERIFY</span>
+    <span class="string">&lt;provider's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;1000000&gt;</span> <span class="function">OP_CHECKLOCKTIMEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;user's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>63a96b142c07cb25434c376405007f5e6b1c5b1955e15f766c7c882103e52d801d8a244ad50bdc18de85544954c2ed5e5bba0459239da3d98ffca82ff1ac670340420fb1752103c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32ac68</code></pre>
+</details><h2 id="what-can-go-wrong">What can go wrong</h2>
+<ul>
+<li><strong>Using it in the other direction.</strong> Do not use this contract to receive on-chain coins for a Lightning payment (a reverse swap). There the user picks the secret, and could pick one of 33 bytes: valid here, invalid in Lightning. The user would take the on-chain coins and the provider would never be paid. A reverse swap must check that the secret has 32 bytes, which Bithoven 0.1.0 cannot do. <a href="../../guides/bithoven-vs-miniscript/">Miniscript&#39;s <code>sha256</code> fragment</a> does.</li>
+<li><strong>Paying before the deposit is confirmed.</strong> The user could replace the deposit transaction. The provider should wait for confirmations.</li>
+<li><strong>A refund height that comes too early.</strong> A Lightning payment can stay pending until its own timeout. The refund height must be later than that, with room for the provider&#39;s claim to confirm.</li>
+<li><strong>Copying the example height.</strong> <code>after 1000000</code> is only an example. Choose a height for each swap.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/submarine-swap.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/submarine-swap.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

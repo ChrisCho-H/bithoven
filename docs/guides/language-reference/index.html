@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bithoven language reference | Bithoven</title>
+<meta name="description" content="All of Bithoven 0.1.0 on one page: structure, statements, types, expressions, spending rules, compiler errors and known gaps. Made for people and AI.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bithoven language reference">
+<meta property="og:description" content="All of Bithoven 0.1.0 on one page: structure, statements, types, expressions, spending rules, compiler errors and known gaps. Made for people and AI.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bithoven language reference","description":"All of Bithoven 0.1.0 on one page: structure, statements, types, expressions, spending rules, compiler errors and known gaps. Made for people and AI.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Language reference","item":"https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/" aria-current="page">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bithoven language reference</h1>
+<p>Bithoven is an imperative language for Bitcoin contracts. A contract says who can spend a coin and when. The compiler turns it into Bitcoin Script and refuses any contract that could be spent without a valid signature. This page covers all of version 0.1.0.</p>
+<h2 id="a-complete-contract">A complete contract</h2>
+<p>Bob can take the coins with a secret. After 144 blocks Alice can take them back.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">// Path 1: Alice's refund.</span>
+(refund: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+<span class="comment">// Path 2: Bob's claim.</span>
+(refund: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<h2 id="structure">Structure</h2>
+<ol>
+<li>Two pragmas, version first. The target is <code>legacy</code> (P2SH), <code>segwit</code> (P2WSH) or <code>taproot</code> (one tapscript leaf).</li>
+<li>One declaration <code>(name: type, ...)</code> per spending path, in the order the paths&#39; <code>return</code>s appear. A contract with two <code>if</code>s has three paths and three declarations.</li>
+<li>A declaration lists its items in the order that path uses them. Items used before a branch, such as the condition, come first and are the same in every path below it.</li>
+<li>Every declared item is used exactly once on its path.</li>
+<li>Every <code>if</code> has an <code>else</code>. There is no <code>else if</code>: put the second <code>if</code> inside the <code>else</code> block. An <code>if</code>/<code>else</code> is the last statement of its block.</li>
+<li>Every path ends with <code>return &lt;bool&gt;;</code> and must need a valid signature.</li>
+</ol>
+<p>There are no parameters, constants, assignments, loops or functions. Keys and hashes are literals. To reuse a contract, build the source text with the values filled in.</p>
+<h2 id="statements">Statements</h2>
+<div class="table"><table><thead><tr><th>Statement</th><th>Meaning</th></tr></thead>
+<tbody><tr><td><code>verify &lt;bool&gt;;</code></td><td>The spend fails unless this is true.</td></tr>
+<tr><td><code>return &lt;bool&gt;;</code></td><td>Ends the path. The spend is valid if this is true.</td></tr>
+<tr><td><code>if &lt;bool&gt; { ... } else { ... }</code></td><td>Picks a path.</td></tr>
+<tr><td><code>older &lt;n&gt;;</code></td><td>At least <code>n</code> blocks since the deposit confirmed. 0 to 65535, about 15 months.</td></tr>
+<tr><td><code>after &lt;n&gt;;</code></td><td>Below 500000000, block height <code>n</code>. From 500000000 up, Unix time in seconds.</td></tr></tbody></table></div>
+<p><code>older</code> and <code>after</code> take a number, never a variable or parentheses.</p>
+<h2 id="types-and-expressions">Types and expressions</h2>
+<p>Types are <code>bool</code>, <code>number</code> (±2147483647), <code>string</code> (up to 520 bytes) and <code>signature</code> (ECDSA in <code>segwit</code> and <code>legacy</code>, Schnorr in <code>taproot</code>). A <code>signature</code> can only go into <code>checksig</code>: it cannot be hashed, measured or compared. A string literal in double quotes is read as hex if it is valid hex, otherwise as text.</p>
+<div class="table"><table><thead><tr><th>Expression</th><th>Notes</th></tr></thead>
+<tbody><tr><td><code>checksig(sig, &quot;&lt;key&gt;&quot;)</code></td><td>One signature.</td></tr>
+<tr><td><code>checksig[2, (sig_a, &quot;&lt;A&gt;&quot;), (sig_b, &quot;&lt;B&gt;&quot;), (sig_c, &quot;&lt;C&gt;&quot;)]</code></td><td>Any 2 of these 3. At most 20 keys in <code>segwit</code> and 15 in <code>legacy</code>.</td></tr>
+<tr><td><code>sha256(x)</code>, <code>ripemd160(x)</code></td><td>Hash a <code>string</code>, <code>number</code> or <code>bool</code>. <code>sha256(sha256(x))</code> becomes <code>OP_HASH256</code> and <code>ripemd160(sha256(x))</code> becomes <code>OP_HASH160</code>.</td></tr>
+<tr><td><code>len(x)</code></td><td>Length in bytes. Uses up <code>x</code>, so you cannot also hash it.</td></tr>
+<tr><td><code>==</code> <code>!=</code></td><td>Two values of the same type, except signatures.</td></tr>
+<tr><td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>Numbers.</td></tr>
+<tr><td><code>+</code> <code>-</code> <code>max(a, b)</code> <code>min(a, b)</code> <code>++a</code> <code>--a</code> <code>abs(a)</code> <code>negate(a)</code></td><td>Numbers. No multiplication or division.</td></tr>
+<tr><td><code>&amp;&amp;</code> <code>||</code> <code>!</code></td><td>Booleans. <code>&amp;&amp;</code> and <code>||</code> have the same precedence, so use parentheses when you mix them.</td></tr></tbody></table></div>
+<p>Keys are hex without a prefix: 33 bytes starting with <code>02</code> or <code>03</code> for <code>segwit</code> and <code>legacy</code>, 32 bytes (x-only) for <code>taproot</code>.</p>
+<h2 id="spending-a-contract">Spending a contract</h2>
+<ul>
+<li>The first declared item is the top of the stack, so it goes last in the witness, right before the script. Taproot adds the control block after the script. <code>legacy</code> has the same items in the same order, as pushes in the <code>scriptSig</code>.</li>
+<li><code>true</code> is the byte <code>01</code>. <code>false</code> and a missing signature are empty items.</li>
+<li>Multisig: give exactly as many signatures as needed. One too many fails.<ul>
+<li><code>segwit</code> and <code>legacy</code>: nothing for a key that does not sign, and one extra empty item directly before the signatures of each multisig. The 2-of-3 above, signed by A and C: <code>[empty, sig_c, sig_a, script]</code>.</li>
+<li><code>taproot</code>: an empty item for each key that does not sign, and no extra item. The same spend: <code>[sig_c, empty, sig_a, script, control block]</code>.</li>
+</ul>
+</li>
+<li>To take the <code>else</code> side of <code>if checksig(...)</code>, give an empty item in place of the signature. Nodes refuse a wrong signature. For a multisig, <code>segwit</code> and <code>legacy</code> need one empty item per required signature plus the extra one, and <code>taproot</code> needs one per key.</li>
+<li><code>older n</code>: transaction version 2 and the input&#39;s <code>nSequence</code> set to <code>n</code>.</li>
+<li><code>after n</code>: <code>nLockTime</code> at least <code>n</code> and of the same kind (height or time), and <code>nSequence</code> below <code>0xffffffff</code>.</li>
+<li>Keep the script. The address is only its hash, and nobody can spend without it. For <code>taproot</code> also keep the internal public key and any other scripts of the tree, because the control block is made from them.</li>
+<li>A <code>taproot</code> address also has an internal key, and <strong>whoever holds its private key can spend without the contract</strong>. If only the contract may decide, use the BIP-341 key that has no known private key: <code>50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0</code>.</li>
+</ul>
+<h2 id="what-the-compiler-does-not-catch">What the compiler does not catch</h2>
+<ul>
+<li><strong><code>&quot;0x...&quot;</code> is text, not hex.</strong> So is hex with an odd number of digits. A hash written that way never matches, so that path can never be spent. Check that a SHA-256 hash has 64 hex digits and a HASH160 has 40.</li>
+<li><strong>A height and a time in one path.</strong> <code>after 900000; after 1800000000;</code> compiles, but no transaction can satisfy both, so that path can never be spent.</li>
+<li><strong>The number of keys.</strong> A <code>segwit</code> multisig with more than 20 keys, or a <code>legacy</code> one with more than 15, compiles and can never be spent.</li>
+<li><strong>The length of a secret.</strong> A hash lock accepts any preimage up to 520 bytes, and nodes relay only up to 80 in <code>segwit</code> and <code>taproot</code>. Lightning and most contracts on other chains use exactly 32. So in a swap the side that locks the bitcoin must pick the secret, and the contract on the other chain must accept only 32 bytes.</li>
+<li><strong>The size of the script.</strong> At most 3,600 bytes for <code>segwit</code> and 520 for <code>legacy</code>, both with at most 201 opcodes.</li>
+</ul>
+<h2 id="what-bitcoin-script-cannot-do">What Bitcoin Script cannot do</h2>
+<ul>
+<li>Close a path at a date. A timelock only opens one: &quot;Bob can claim until block N&quot; is not possible, only &quot;Alice can also spend from block N&quot;.</li>
+<li>See amounts, destinations, other inputs or outside data.</li>
+<li>Remember anything. <code>older</code> counts from the block that confirmed the coins, not from a request to withdraw.</li>
+</ul>
+<h2 id="compiler-errors">Compiler errors</h2>
+<div class="table"><table><thead><tr><th>Error</th><th>Usual cause</th><th>Fix</th></tr></thead>
+<tbody><tr><td><code>ParseError</code></td><td><code>else if</code>, a missing <code>;</code>, a trailing comma, single quotes</td><td>See Structure.</td></tr>
+<tr><td><code>DeclarationPathMismatch</code></td><td>Fewer or more declarations than paths, or paths that disagree on the items before a branch</td><td>Write one declaration per <code>return</code>, starting with the same items.</td></tr>
+<tr><td><code>InvalidConsumptionOrder</code></td><td>An item is used before one declared earlier</td><td>Reorder the declaration to match the code.</td></tr>
+<tr><td><code>UnusedVariable</code>, <code>VariableConsumed</code></td><td>An item is never used, or used twice</td><td>Declare it only on the paths that use it.</td></tr>
+<tr><td><code>UndefinedVariable</code>, <code>DuplicateVariable</code></td><td>A name is missing from this path&#39;s declaration, or in it twice</td><td>Fix the declaration.</td></tr>
+<tr><td><code>NoReturn</code>, <code>UnreachableCode</code></td><td>An <code>if</code> without <code>else</code>, or code after an <code>if</code> or <code>return</code></td><td>Move shared checks before the <code>if</code>.</td></tr>
+<tr><td><code>NoSigRequired</code>, <code>UselessSig</code></td><td>A path that can succeed without a valid signature</td><td>Make <code>checksig</code> necessary on that path: <code>verify checksig(...)</code>, not <code>!checksig(...)</code> or <code>checksig(...) || flag</code>.</td></tr>
+<tr><td><code>DeadPath</code></td><td>No path can succeed</td><td>Remove the contradiction.</td></tr>
+<tr><td><code>MalformedPubkey</code></td><td>A key in the wrong format for the target</td><td>33 bytes for <code>segwit</code> and <code>legacy</code>, 32 for <code>taproot</code>.</td></tr>
+<tr><td><code>TypeMismatch</code>, <code>InvalidOperation</code></td><td>A key from the witness, an operator on the wrong type, or a multisig that asks for more signatures than keys</td><td>Use a literal key; compare like with like.</td></tr>
+<tr><td><code>IntegerOverflow</code></td><td>A number, string or locktime out of range</td><td><code>older</code> stops at 65535.</td></tr></tbody></table></div>
+<h2 id="check-your-work">Check your work</h2>
+<p>Compile every contract before you show it to anyone:</p>
+<pre class="code" data-language="bash"><code>npm install bithoven      <span class="comment"># or: cargo install bithoven</span></code></pre>
+<pre class="code" data-language="js"><code><span class="keyword">import</span> { compile_program } <span class="keyword">from</span> <span class="string">&quot;bithoven&quot;</span>;
+<span class="keyword">const</span> { asm, hex, bytes } = compile_program(source).to_object(); <span class="comment">// throws on error</span></code></pre>
+<p>With the Rust command line tool: <code>bithoven compile contract.bithoven --format asm</code>. In the browser: <a href="https://bithoven-lang.github.io/bithoven/ide/">https://bithoven-lang.github.io/bithoven/ide/</a></p>
+<p>Then spend each path on regtest or signet, including the attempts that should fail. Never send real money to example keys. Bithoven is in beta and has not been independently audited.</p>
+<p>More: <a href="https://bithoven-lang.github.io/bithoven/docs/contracts/">contracts with tested spends</a>, <a href="https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/">how to spend from Node.js</a>, <a href="https://bithoven-lang.github.io/bithoven/docs/llms-full.txt">all docs in one file</a>.</p>
+
+<footer>
+<p><a href="../../guides/language-reference.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/language-reference.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

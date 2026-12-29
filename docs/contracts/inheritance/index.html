@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin inheritance script (dead man's switch) | Bithoven</title>
+<meta name="description" content="Leave bitcoin to your heirs with a dead man's switch: a recovery key works only after a year without a move. Three tested scripts and how to use them.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin inheritance script (dead man's switch)">
+<meta property="og:description" content="Leave bitcoin to your heirs with a dead man's switch: a recovery key works only after a year without a move. Three tested scripts and how to use them.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin inheritance script (dead man's switch)","description":"Leave bitcoin to your heirs with a dead man's switch: a recovery key works only after a year without a move. Three tested scripts and how to use them.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Inheritance","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/" aria-current="page">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin inheritance script (dead man&#39;s switch)</h1>
+<p>You keep full control of your coins. If you stop moving them for a year, a second key can spend them. No third party holds your money or has to be told that you are gone.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Wallet with a recovery key (dead man's switch)
+ *
+ * The owner can spend at any time. If the coins sit still for about a year
+ * (52,560 blocks), the recovery key can spend them too. Every time the owner
+ * moves the coins to a new copy of this contract, the clock starts again.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: the owner, at any time.</span>
+(sig_owner: <span class="type">signature</span>)
+<span class="comment">// Path 2: the recovery key, after a year. sig_owner is empty here.</span>
+(sig_owner: <span class="type">signature</span>, sig_recovery: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> <span class="function">checksig</span>(sig_owner, <span class="string">&quot;03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982&quot;</span>) {
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">52560</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_recovery, <span class="string">&quot;025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=recovery_wallet">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/recovery_wallet.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<ul>
+<li>You spend with your own key at any time, as with a normal wallet.</li>
+<li><code>older 52560</code> counts blocks since the coins last moved: about a year.</li>
+<li><strong>To check in, send the coins to the same contract again.</strong> That starts the clock again. Do it every six months or so. When you pay someone, send the change to the same contract too.</li>
+<li>Your heir, or your own backup, holds the recovery key. It is useless until the year is over.</li>
+</ul>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Owner</td><td>The owner, at any time</td><td>nothing special</td><td><code>sig_owner</code>, script</td><td>122 vB</td></tr>
+<tr><td>Recovery</td><td>The recovery key, 52,560 blocks after the last move</td><td>version 2, <code>nSequence</code> = 52560</td><td><code>sig_recovery</code>, empty (no sig_owner), script</td><td>122 vB</td></tr></tbody></table></div>
+<p>This contract branches on your signature instead of a flag. To take the recovery path, give an empty item in place of <code>sig_owner</code>.</p>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 80 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;owner's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_IF</span>
+    <span class="function">OP_1</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;52560&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;recovery's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>2103538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982ac6351670350cd00b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac68</code></pre>
+</details><h2 id="three-stages-heir-then-lawyer">Three stages: heir, then lawyer</h2>
+<p>Here the heir can act after about six months, with a key and a secret, for example one left in a will. After a year a lawyer and an auditor can also spend together, in case the heir cannot.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Inheritance in three stages
+ *
+ *   - The owner can spend at any time.
+ *   - After about 6 months without a move, the heir can spend with a secret
+ *     that the owner left them, for example in a will.
+ *   - After about a year, a lawyer and an auditor can spend together, in case
+ *     the heir cannot.
+ *
+ * Both delays count from the owner's last move. An `older` delay cannot exceed
+ * 65,535 blocks, about 15 months.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: the owner.</span>
+(sig_owner: <span class="type">signature</span>)
+<span class="comment">// Path 2: the heir. sig_owner is empty here.</span>
+(sig_owner: <span class="type">signature</span>, secret: <span class="type">string</span>, sig_heir: <span class="type">signature</span>)
+<span class="comment">// Path 3: lawyer and auditor. sig_owner, secret and sig_heir are empty here.</span>
+(sig_owner: <span class="type">signature</span>, secret: <span class="type">string</span>, sig_heir: <span class="type">signature</span>, sig_lawyer: <span class="type">signature</span>, sig_auditor: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> <span class="function">checksig</span>(sig_owner, <span class="string">&quot;03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982&quot;</span>) {
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">26280</span>;
+        <span class="keyword">if</span> <span class="function">sha256</span>(secret) == <span class="string">&quot;1306053c4c4e10385f487cbb39698626475b949640eea239c8b332748e5f65c2&quot;</span>
+            &amp;&amp; <span class="function">checksig</span>(sig_heir, <span class="string">&quot;027bcab206f04628d3afe398262b39dc6d4b3fbca32f87aa72eb74cb74f658e518&quot;</span>) {
+            <span class="keyword">return</span> <span class="keyword">true</span>;
+        } <span class="keyword">else</span> {
+            <span class="function">older</span> <span class="number">52560</span>;
+            <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+                (sig_lawyer, <span class="string">&quot;025a3dc8f8534694ca65a65d4612678eff30ed60e154da9a41b27fd0518b25c4cf&quot;</span>),
+                (sig_auditor, <span class="string">&quot;03aaebee4e750ad0fa04738bb1ce214d5ad737aefc731c19c70bc8b12214ae58f5&quot;</span>)
+            ];
+        }
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=inheritance">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/inheritance.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Owner</td><td>The owner, at any time</td><td>nothing special</td><td><code>sig_owner</code>, script</td><td>152 vB</td></tr>
+<tr><td>Heir</td><td>The heir with the secret, 26,280 blocks after the last move</td><td>version 2, <code>nSequence</code> = 26280</td><td><code>sig_heir</code>, <code>secret</code> (the secret), empty (no sig_owner), script</td><td>161 vB</td></tr>
+<tr><td>Lawyer and auditor</td><td>Both together, 52,560 blocks after the last move</td><td>version 2, <code>nSequence</code> = 52560</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_auditor</code>, <code>sig_lawyer</code>, empty (no sig_heir), empty (no secret), empty (no sig_owner), script</td><td>171 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2WSH, 202 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;owner's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_IF</span>
+    <span class="function">OP_1</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;26280&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="function">OP_SHA256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of secret&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUAL</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;heir's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_BOOLAND</span> <span class="keyword">OP_IF</span>
+        <span class="function">OP_1</span>
+    <span class="keyword">OP_ELSE</span>
+        <span class="string">&lt;52560&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+        <span class="function">OP_2</span> <span class="string">&lt;auditor's key&gt;</span> <span class="string">&lt;lawyer's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+    <span class="keyword">OP_ENDIF</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>2103538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982ac63516702a866b275a86b201306053c4c4e10385f487cbb39698626475b949640eea239c8b332748e5f65c26c7c876b21027bcab206f04628d3afe398262b39dc6d4b3fbca32f87aa72eb74cb74f658e518ac6c7c9a6351670350cd00b275522103aaebee4e750ad0fa04738bb1ce214d5ad737aefc731c19c70bc8b12214ae58f521025a3dc8f8534694ca65a65d4612678eff30ed60e154da9a41b27fd0518b25c4cf52ae6868</code></pre>
+</details><h2 id="private-and-cheaper-taproot">Private and cheaper: taproot</h2>
+<p>With taproot the recovery rule stays hidden until someone uses it. Your everyday payments look like any other and cost about as little as a transaction can.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target taproot;
+
+<span class="comment">/*
+ * Taproot wallet with a recovery path
+ *
+ * The everyday key is not written here. It is the internal key of the taproot
+ * output, so normal spends need no script and look like any other
+ * single-signature payment. This contract is the one script in the tree: it
+ * lets a recovery key spend once the coins have sat still for about a year
+ * (52,560 blocks). Whoever holds the recovery key also needs this script and
+ * the everyday public key, or they cannot spend.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */</span>
+
+(sig_recovery: <span class="type">signature</span>)
+{
+    <span class="function">older</span> <span class="number">52560</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_recovery, <span class="string">&quot;5bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f&quot;</span>);
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=taproot_recovery">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/taproot_recovery.bithoven">Source file</a></p>
+<p>Your everyday key goes into the address, not into the contract:</p>
+<pre class="code" data-language="js"><code><span class="keyword">const</span> payment = bitcoin.payments.p2tr({
+  internalPubkey: owner.publicKey.subarray(<span class="number">1</span>), <span class="comment">// the everyday key</span>
+  scriptTree: { output: script }, <span class="comment">// the recovery contract</span>
+});</code></pre>
+<p>To spend with the everyday key, tweak it with the script&#39;s hash and sign. The witness is that one signature:</p>
+<pre class="code" data-language="js"><code><span class="keyword">const</span> tweak = bitcoin.crypto.taggedHash(<span class="string">&quot;TapTweak&quot;</span>, Buffer.concat([payment.internalPubkey, payment.hash]));
+<span class="keyword">const</span> digest = tx.hashForWitnessV1(<span class="number">0</span>, [payment.output], [value], bitcoin.Transaction.SIGHASH_DEFAULT);
+tx.setWitness(<span class="number">0</span>, [owner.tweak(tweak).signSchnorr(digest)]);</code></pre>
+<p>To spend with the recovery key:</p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Recovery</td><td>The recovery key, 52,560 blocks after the last move</td><td>version 2, <code>nSequence</code> = 52560</td><td><code>sig_recovery</code>, script, control block</td><td>118 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2TR script path, 40 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;52560&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+<span class="string">&lt;recovery's key&gt;</span> <span class="function">OP_CHECKSIG</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>0350cd00b275205bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac</code></pre>
+</details><h2 id="what-your-heirs-need">What your heirs need</h2>
+<p>Write this down for them, and test it with a small amount first:</p>
+<ol>
+<li>The recovery key.</li>
+<li>The script, or the <code>.bithoven</code> file. The key alone is not enough.</li>
+<li>For the taproot version, also the <strong>public</strong> half of your everyday key. The script does not contain it, and nobody can spend with the script without it.</li>
+<li>The secret, if the contract uses one.</li>
+<li>The date from which the key works, and a short explanation or a person to ask.</li>
+</ol>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Forgetting to check in.</strong> After the delay, both keys work. If the recovery key is in the wrong hands by then, the coins are at risk.</li>
+<li><strong>A delay above 65,535 blocks.</strong> That is the limit of <code>older</code>, about 15 months. For longer, use <code>after</code> with a fixed date and move the coins to a new contract before it comes.</li>
+<li><strong>Giving the heir the script but not the key, or the key but not the script.</strong> They need both, and for taproot the everyday public key too.</li>
+<li><strong>One clock for all coins.</strong> Every deposit has its own. When you check in, move all of them.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/inheritance.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/inheritance.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

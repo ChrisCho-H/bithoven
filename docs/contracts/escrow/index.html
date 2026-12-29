@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2-of-3 bitcoin escrow script with a timeout | Bithoven</title>
+<meta name="description" content="Escrow bitcoin between buyer and seller with an arbiter who can never take the money alone. Complete 2-of-3 script with a timeout, and every way to spend it.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/escrow.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="2-of-3 bitcoin escrow script with a timeout">
+<meta property="og:description" content="Escrow bitcoin between buyer and seller with an arbiter who can never take the money alone. Complete 2-of-3 script with a timeout, and every way to spend it.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"2-of-3 bitcoin escrow script with a timeout","description":"Escrow bitcoin between buyer and seller with an arbiter who can never take the money alone. Complete 2-of-3 script with a timeout, and every way to spend it.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Escrow","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/" aria-current="page">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>2-of-3 bitcoin escrow script with a timeout</h1>
+<p>A buyer pays into the contract. Buyer and seller release the money together. If they disagree, an arbiter sides with one of them. The arbiter alone can never take the money.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * 2-of-3 escrow with a timeout
+ *
+ * Any two of buyer, seller and arbiter can move the coins at any time. From 90
+ * days (12,960 blocks) after the deposit confirms, the buyer can also take them
+ * back alone. That covers an arbiter who disappears, but it does not depend on
+ * a dispute: the seller must be paid before then.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: any two of the three.</span>
+(two_agree: <span class="type">bool</span>, sig_buyer: <span class="type">signature</span>, sig_seller: <span class="type">signature</span>, sig_arbiter: <span class="type">signature</span>)
+<span class="comment">// Path 2: the buyer alone, after 90 days.</span>
+(two_agree: <span class="type">bool</span>, sig_buyer: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> two_agree {
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+            (sig_buyer, <span class="string">&quot;038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a&quot;</span>),
+            (sig_seller, <span class="string">&quot;02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053&quot;</span>),
+            (sig_arbiter, <span class="string">&quot;02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4&quot;</span>)
+        ];
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">12960</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_buyer, <span class="string">&quot;038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=escrow_timeout">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/escrow_timeout.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<div class="table"><table><thead><tr><th>Situation</th><th>Who signs</th></tr></thead>
+<tbody><tr><td>The goods arrive</td><td>Buyer and seller</td></tr>
+<tr><td>The buyer is right in a dispute</td><td>Buyer and arbiter</td></tr>
+<tr><td>The seller is right in a dispute</td><td>Seller and arbiter</td></tr>
+<tr><td>90 days have passed, whatever happened</td><td>The buyer alone</td></tr></tbody></table></div>
+<p>The last row is there in case the arbiter disappears, but the script cannot tell why the time has passed. The seller must be paid before the 90 days are over, because after that the buyer can take the money without anyone&#39;s agreement. The delay counts from the deposit, so choose it with the delivery time in mind.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Buyer and seller</td><td>Buyer and seller agree, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_seller</code>, <code>sig_buyer</code>, <code>01</code> (two_agree is true), script</td><td>158 vB</td></tr>
+<tr><td>Buyer and arbiter</td><td>The arbiter sides with the buyer, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_arbiter</code>, <code>sig_buyer</code>, <code>01</code> (two_agree is true), script</td><td>158 vB</td></tr>
+<tr><td>Seller and arbiter</td><td>The arbiter sides with the seller, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_arbiter</code>, <code>sig_seller</code>, <code>01</code> (two_agree is true), script</td><td>158 vB</td></tr>
+<tr><td>Buyer alone</td><td>The buyer, 12,960 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 12960</td><td><code>sig_buyer</code>, empty (two_agree is false), script</td><td>139 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 148 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_2</span> <span class="string">&lt;arbiter's key&gt;</span> <span class="string">&lt;seller's key&gt;</span> <span class="string">&lt;buyer's key&gt;</span> <span class="function">OP_3</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;12960&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;buyer's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>63522102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c42102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db3305321038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a53ae6702a032b27521038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591aac68</code></pre>
+</details><h2 id="variation-a-refund-that-has-to-wait">Variation: a refund that has to wait</h2>
+<p>In this version the seller and the arbiter can release the money at any time, but a refund through the arbiter is possible only after 30 days. It branches on the signatures instead of a flag.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Escrow with an arbiter
+ *
+ *   - Buyer and seller together: any time.
+ *   - Buyer and arbiter (refund): once the deposit is 30 days old.
+ *   - Seller and arbiter (release): any time.
+ *
+ * The script branches on the signatures themselves instead of a flag. To take
+ * the else side of `if checksig(..)`, give an empty item in place of that
+ * signature.
+ *
+ * If the arbiter disappears and the other two disagree, the coins are stuck.
+ * escrow_timeout.bithoven avoids that.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: buyer and seller.</span>
+(sig_buyer: <span class="type">signature</span>, sig_seller: <span class="type">signature</span>)
+<span class="comment">// Path 2: buyer and arbiter. sig_seller is empty here.</span>
+(sig_buyer: <span class="type">signature</span>, sig_seller: <span class="type">signature</span>, sig_arbiter: <span class="type">signature</span>)
+<span class="comment">// Path 3: seller and arbiter. sig_buyer is empty here.</span>
+(sig_buyer: <span class="type">signature</span>, sig_seller: <span class="type">signature</span>, sig_arbiter: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> <span class="function">checksig</span>(sig_buyer, <span class="string">&quot;038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a&quot;</span>) {
+        <span class="keyword">if</span> <span class="function">checksig</span>(sig_seller, <span class="string">&quot;02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053&quot;</span>) {
+            <span class="keyword">return</span> <span class="keyword">true</span>;
+        } <span class="keyword">else</span> {
+            <span class="comment">// 4,320 blocks: about 30 days.</span>
+            <span class="function">older</span> <span class="number">4320</span>;
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_arbiter, <span class="string">&quot;02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4&quot;</span>);
+        }
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">checksig</span>(sig_seller, <span class="string">&quot;02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053&quot;</span>);
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_arbiter, <span class="string">&quot;02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=escrow">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/escrow.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Buyer and seller</td><td>Buyer and seller agree, at any time</td><td>nothing special</td><td><code>sig_seller</code>, <code>sig_buyer</code>, script</td><td>167 vB</td></tr>
+<tr><td>Buyer and arbiter</td><td>Refund, 4,320 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 4320</td><td><code>sig_arbiter</code>, empty (no sig_seller), <code>sig_buyer</code>, script</td><td>167 vB</td></tr>
+<tr><td>Seller and arbiter</td><td>Release, at any time</td><td>nothing special</td><td><code>sig_arbiter</code>, <code>sig_seller</code>, empty (no sig_buyer), script</td><td>167 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2WSH, 187 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;buyer's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_IF</span>
+    <span class="string">&lt;seller's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="keyword">OP_IF</span>
+        <span class="function">OP_1</span>
+    <span class="keyword">OP_ELSE</span>
+        <span class="string">&lt;4320&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+        <span class="string">&lt;arbiter's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="keyword">OP_ENDIF</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;seller's key&gt;</span> <span class="function">OP_CHECKSIGVERIFY</span>
+    <span class="string">&lt;arbiter's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>21038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591aac632102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053ac63516702e010b2752102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4ac68672102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053ad2102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4ac68</code></pre>
+</details><p>There is no path for one person alone, so if the arbiter disappears during a dispute, the money is stuck. The first contract avoids that.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Trusting the arbiter with too much.</strong> The arbiter cannot steal alone, but can work with one side against the other. Choose someone both sides accept.</li>
+<li><strong>An arbiter who does not know.</strong> The arbiter needs the script to sign. Give it to them when the deal starts, not when the dispute does.</li>
+<li><strong>No agreement on the fee.</strong> Both signers must sign the same transaction, including its fee and the arbiter&#39;s share. Agree on that in advance.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/escrow.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/escrow.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

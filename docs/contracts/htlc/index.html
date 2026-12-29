@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin HTLC script example | Bithoven</title>
+<meta name="description" content="A complete hash time-locked contract (HTLC) for Bitcoin with claim and refund paths. Readable source, compiled Bitcoin Script and exact witness.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin HTLC script example">
+<meta property="og:description" content="A complete hash time-locked contract (HTLC) for Bitcoin with claim and refund paths. Readable source, compiled Bitcoin Script and exact witness.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin HTLC script example","description":"A complete hash time-locked contract (HTLC) for Bitcoin with claim and refund paths. Readable source, compiled Bitcoin Script and exact witness.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"HTLC","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/" aria-current="page">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin HTLC script example</h1>
+<p>An HTLC pays one person if they reveal a secret, and refunds the other if they do not do so in time. It is the building block of atomic swaps and Lightning payments.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * HTLC (hash time-locked contract)
+ *
+ * Bob can take the coins by revealing a secret. If he does not, Alice can take
+ * them back 1,000 blocks (about a week) after the deposit confirms.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: refund to Alice.</span>
+(condition: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+<span class="comment">// Path 2: Bob claims with the secret.</span>
+(condition: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> condition {
+        <span class="function">older</span> <span class="number">1000</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(<span class="function">sha256</span>(preimage)) == <span class="string">&quot;c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=htlc">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/htlc.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<ol>
+<li>Bob gives Alice the hash of a secret, or Alice learns it from someone else. Alice sends coins to the contract.</li>
+<li>Bob claims by revealing the secret and signing. The secret is now on the blockchain, where Alice can read it.</li>
+<li>If Bob does nothing, Alice can take the coins back once the deposit is 1,000 blocks old.</li>
+</ol>
+<p><code>condition</code> picks the path: <code>true</code> for the refund, <code>false</code> for the claim.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Refund</td><td>Alice, 1,000 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 1000</td><td><code>sig_alice</code>, <code>01</code> (condition is true), script</td><td>131 vB</td></tr>
+<tr><td>Claim</td><td>Bob, with the secret</td><td>nothing special</td><td><code>sig_bob</code>, <code>preimage</code> (the secret), empty (condition is false), script</td><td>139 vB</td></tr></tbody></table></div>
+<p><a href="../../guides/spend-a-contract/">Spend a contract with Node.js</a> has a complete program that funds an HTLC on a local node, claims it and refunds it.</p>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 116 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;1000&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="function">OP_HASH256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of preimage&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUALVERIFY</span>
+    <span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>6302e803b2752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac67aa6b20c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e6666c7c882102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac68</code></pre>
+</details><p><code>OP_TOALTSTACK</code>, <code>OP_FROMALTSTACK</code> and <code>OP_SWAP</code> are how Bithoven compiles every comparison. Here they add three bytes and change nothing.</p>
+<h2 id="choosing-the-timeout">Choosing the timeout</h2>
+<p>The refund time must be longer than Bob needs to notice the deposit, wait for confirmations and get a transaction confirmed when fees are high. A day (144 blocks) is a practical minimum for people. In a swap the two timeouts depend on each other: see <a href="../../contracts/atomic-swap/">atomic swap</a>.</p>
+<p><code>older</code> counts from the block that confirmed the deposit. To refund at a fixed height or date instead, use <code>after</code>:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(refund: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+(refund: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">after</span> <span class="number">1893456000</span>; <span class="comment">// 2030-01-01 00:00 UTC</span>
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Waiting too long to claim.</strong> The timeout does not close Bob&#39;s path. It opens Alice&#39;s. After it, both can spend and the first confirmed transaction wins.</li>
+<li><strong>Not setting <code>nSequence</code> on the refund.</strong> The refund needs transaction version 2 and <code>nSequence</code> = 1000. Otherwise Bitcoin Core answers <code>Locktime requirement not satisfied</code>.</li>
+<li><strong>Refunding one block early.</strong> The answer is <code>non-BIP68-final</code>. Wait for the next block and send it again.</li>
+<li><strong>Different hashes on the two sides.</strong> This contract hashes twice. Lightning hashes once.</li>
+<li><strong>Reusing a secret.</strong> Once it is public, every other contract with the same hash can be claimed by its receiver.</li>
+</ul>
+<h2 id="questions">Questions</h2>
+<h3 id="is-this-the-script-lightning-uses">Is this the script Lightning uses?</h3>
+<p>The idea is the same. Lightning&#39;s HTLC outputs have a third path, which punishes a node that publishes an old channel state. See <a href="../../contracts/lightning-to-local/">the Lightning to_local output</a> for how that works.</p>
+<h3 id="is-there-a-standard-form">Is there a standard form?</h3>
+<p><a href="https://github.com/bitcoin/bips/blob/master/bip-0199.mediawiki">BIP-199</a> describes a common one. It stores hashes of the keys instead of the keys, so the script is shorter and the witness is longer. Any form works if both sides agree on the script.</p>
+<h3 id="can-i-use-it-with-taproot">Can I use it with taproot?</h3>
+<p>Yes. Change the target to <code>taproot</code> and drop the first byte of each key, which leaves 32 bytes. The spend then needs a control block after the script. As the internal key, use <a href="../../guides/spend-a-contract/#taproot">the one that has no known private key</a>. Otherwise, whoever holds its private key can spend without the contract.</p>
+
+<footer>
+<p><a href="../../contracts/htlc.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/htlc.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

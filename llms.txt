@@ -1,0 +1,49 @@
+# Bithoven
+
+> Bithoven is an imperative programming language for Bitcoin smart contracts. It compiles to native Bitcoin Script for legacy (P2SH), SegWit (P2WSH) and taproot (P2TR) outputs, and rejects any contract with a spending path that does not need a valid signature.
+
+Before you write Bithoven, read the language reference: it is short, complete, and lists the mistakes to avoid. Always compile what you write (`npm install bithoven`, `cargo install bithoven` or the web IDE at https://bithoven-lang.github.io/bithoven/ide/). The compiler names the line and the kind of error.
+
+Everything below in one file: https://bithoven-lang.github.io/bithoven/docs/llms-full.txt
+
+## Guides and reference
+
+- [Bithoven language reference](https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md): All of Bithoven 0.1.0 on one page: structure, statements, types, expressions, spending rules, compiler errors and known gaps. Made for people and AI.
+- [Spend a Bitcoin contract with Node.js](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md): Compile, fund and spend a P2WSH or taproot contract with JavaScript and bitcoinjs-lib. Complete programs that run on a local Bitcoin Core node.
+- [Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence](https://bithoven-lang.github.io/bithoven/docs/guides/timelocks.md): When to use OP_CHECKLOCKTIMEVERIFY or OP_CHECKSEQUENCEVERIFY, which transaction fields to set, and tables of block counts and dates.
+- [Bitcoin Script if/else: OP_IF and the witness stack](https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness.md): How OP_IF, OP_ELSE and the witness stack work together: which item goes where, how to pick a branch, and why the order looks upside down.
+- [non-BIP68-final, non-final and other Bitcoin script errors](https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors.md): What Bitcoin Core's rejection messages mean when you spend a script, and how to fix each one. Every message was reproduced on Bitcoin Core 32.1.
+- [Bithoven compiler errors and how to fix them](https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors.md): Every error the Bithoven compiler reports, with a contract that causes it, the exact message and the fix.
+- [Bitcoin Script cheat sheet: from code to opcodes](https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet.md): Common Bitcoin Script patterns for signatures, multisig, timelocks, hash locks and arithmetic, each next to the readable code that produces it.
+- [Bithoven vs Miniscript vs writing Bitcoin Script by hand](https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript.md): Which language to use for a Bitcoin contract. An honest comparison of Bithoven, Miniscript and raw Bitcoin Script, with measured script sizes.
+- [Before you use real bitcoin: limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist.md): What the Bithoven compiler checks, what it does not, and a checklist to go through before a contract holds real bitcoin.
+- [Write Bitcoin contracts with an AI assistant](https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants.md): Teach Claude Code, Cursor, Codex, ChatGPT and others to write Bithoven: a one-command skill, a prompt to paste, and how to check the result.
+
+## Contracts
+
+Complete contracts. Every spending path has been executed with Bitcoin Core's consensus code.
+
+- [Bitcoin smart contract examples](https://bithoven-lang.github.io/bithoven/docs/contracts.md): Complete Bitcoin contracts with the compiled script and the exact witness for every spending path, tested with Bitcoin Core's consensus code.
+- ["Hello world" in Bitcoin Script: one signature](https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature.md): The smallest complete Bitcoin contract. One key controls the coins. Source, compiled script and witness, explained line by line.
+- [Bitcoin hash lock script example](https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock.md): Lock bitcoin with a hash so that spending reveals a secret. Full contract, compiled script, witness, and how to create the hash correctly.
+- [Lock bitcoin until a date or block height](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md): Bitcoin timelock contract with OP_CHECKLOCKTIMEVERIFY. Lock coins until a date or a block height, with the exact nLockTime and nSequence to spend.
+- [Bitcoin HTLC script example](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md): A complete hash time-locked contract (HTLC) for Bitcoin with claim and refund paths. Readable source, compiled Bitcoin Script and exact witness.
+- [Bitcoin atomic swap script example](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md): Swap BTC for coins on another chain without a middleman. Complete Bitcoin script, the right order of steps, safe timeouts and the secret-length trap.
+- [Submarine swap script: pay Lightning with on-chain bitcoin](https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap.md): Pay a Lightning invoice from an on-chain address. Complete submarine swap script with HASH160 and a refund height, and which direction is safe.
+- [One-way bitcoin payment channel script](https://bithoven-lang.github.io/bithoven/docs/contracts/payment-channel.md): A simple bitcoin payment channel in the style of BIP-65. Pay many times off-chain, settle once, with a refund after a deadline. Full script and witness.
+- [Lightning to_local output script explained](https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local.md): How the delayed output of a Lightning commitment transaction works: the revocation path, the CSV delay, the BOLT 3 script and its witness.
+- [2-of-3 multisig script: SegWit, taproot and legacy](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md): Bitcoin 2-of-3 multisig in P2WSH, taproot (OP_CHECKSIGADD) and P2SH, with the exact witness for each and how to import it into a wallet.
+- [Decaying multisig: 3-of-3 that becomes 2-of-3](https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig.md): A bitcoin multisig that needs three keys at first and two after 90 days, so a lost key does not freeze the coins. Script, witness and reset.
+- [Shared bitcoin treasury: thresholds, backups and tiers](https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury.md): Three bitcoin scripts for money that several people control: two thresholds, partners with a backup lawyer, and a three-tier company treasury.
+- [Bitcoin inheritance script (dead man's switch)](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md): Leave bitcoin to your heirs with a dead man's switch: a recovery key works only after a year without a move. Three tested scripts and how to use them.
+- [Two-factor bitcoin wallet with a time-out](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md): A 2-of-2 bitcoin wallet with a co-signing service that you can leave: if the service disappears, your key alone works after 90 days. Script and witness.
+- [Bitcoin vault script: what works without covenants](https://bithoven-lang.github.io/bithoven/docs/contracts/vault.md): A bitcoin vault with a one-day delay and a cold key that can take the coins back. What the script protects, what it cannot do, and how to set it up.
+- [2-of-3 bitcoin escrow script with a timeout](https://bithoven-lang.github.io/bithoven/docs/contracts/escrow.md): Escrow bitcoin between buyer and seller with an arbiter who can never take the money alone. Complete 2-of-3 script with a timeout, and every way to spend it.
+- [Bitcoin vesting script with clawback](https://bithoven-lang.github.io/bithoven/docs/contracts/vesting.md): Pay an employee or investor in bitcoin that unlocks on a date, with a clawback that needs a trustee. Complete script, witness, and why a clawback never expires.
+- [Bitcoin bet settled by an oracle](https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet.md): Two people bet bitcoin on an outcome and an oracle settles it by revealing a secret. Taproot script, witness for every outcome, and who must be trusted.
+
+## Optional
+
+- [Developer guide](https://bithoven-lang.github.io/bithoven/docs/): the long introduction, with the analysis pipeline and formal guarantees.
+- [Source code](https://github.com/ChrisCho-H/bithoven): compiler, tests and examples.
+- [Paper](https://arxiv.org/abs/2601.01436): formal syntax, semantics and proofs.

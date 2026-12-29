@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>&quot;Hello world&quot; in Bitcoin Script: one signature | Bithoven</title>
+<meta name="description" content="The smallest complete Bitcoin contract. One key controls the coins. Source, compiled script and witness, explained line by line.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="&quot;Hello world&quot; in Bitcoin Script: one signature">
+<meta property="og:description" content="The smallest complete Bitcoin contract. One key controls the coins. Source, compiled script and witness, explained line by line.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"\"Hello world\" in Bitcoin Script: one signature","description":"The smallest complete Bitcoin contract. One key controls the coins. Source, compiled script and witness, explained line by line.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Single signature","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/" aria-current="page">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>&quot;Hello world&quot; in Bitcoin Script: one signature</h1>
+<p>One key controls the coins. This is the smallest contract that compiles, and a good first one to try.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Single signature
+ *
+ * One key controls the coins. This is the smallest complete contract. For a
+ * plain single-key wallet, use an ordinary address instead: any wallet can
+ * spend from it, and the key is all you need to back up.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */</span>
+
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=singlesig">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/singlesig.bithoven">Source file</a></p>
+<h2 id="line-by-line">Line by line</h2>
+<ul>
+<li><code>pragma bithoven version</code> and <code>pragma bithoven target</code> say which language version you use and which kind of address you want. <code>segwit</code> gives a P2WSH address.</li>
+<li><code>(sig_alice: signature)</code> declares what the spender must provide: one signature.</li>
+<li><code>return checksig(...)</code> decides the result. The spend is valid if the signature matches the key.</li>
+</ul>
+<p>The public key is part of the contract. The signature is not: whoever spends the coins supplies it.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Spend</td><td>Alice, at any time</td><td>nothing special</td><td><code>sig_alice</code>, script</td><td>110 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 35 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>2103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac</code></pre>
+</details><h2 id="when-to-use-it">When to use it</h2>
+<p>Use it to learn, not as a wallet. A normal address does the same job, any wallet can spend it, and the key is all you need to back up. With a contract you must also keep the script, because the address is only its hash.</p>
+<p>Next, add a condition: a <a href="../../contracts/hash-lock/">secret</a>, a <a href="../../contracts/timelock/">date</a> or a <a href="../../contracts/2-of-3-multisig/">second key</a>.</p>
+
+<footer>
+<p><a href="../../contracts/single-signature.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/single-signature.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

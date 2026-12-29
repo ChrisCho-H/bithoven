@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin hash lock script example | Bithoven</title>
+<meta name="description" content="Lock bitcoin with a hash so that spending reveals a secret. Full contract, compiled script, witness, and how to create the hash correctly.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin hash lock script example">
+<meta property="og:description" content="Lock bitcoin with a hash so that spending reveals a secret. Full contract, compiled script, witness, and how to create the hash correctly.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin hash lock script example","description":"Lock bitcoin with a hash so that spending reveals a secret. Full contract, compiled script, witness, and how to create the hash correctly.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Hash lock","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/" aria-current="page">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin hash lock script example</h1>
+<p>A hash lock releases coins to whoever reveals the secret behind a hash. In a safe contract that person must also sign.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Hash lock
+ *
+ * Alice can spend only by revealing a secret that matches the hash. The
+ * signature is needed too: once the secret appears in a transaction, everyone
+ * can read it, but only Alice can sign.
+ *
+ * If the secret is lost, the coins are lost. htlc.bithoven adds a refund.
+ *
+ * Demo key and hash: the private key and the secret are public, so anyone
+ * could take coins sent here. Replace both (see example/README.md).
+ */</span>
+
+(preimage: <span class="type">string</span>, sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">verify</span> <span class="function">sha256</span>(<span class="function">sha256</span>(preimage)) == <span class="string">&quot;cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb&quot;</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=hashlock">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/hashlock.bithoven">Source file</a></p>
+<h2 id="why-the-signature-is-needed">Why the signature is needed</h2>
+<p>The secret becomes public as soon as the spending transaction is broadcast. Without a signature, anyone who sees it could copy the secret into their own transaction and take the coins. Bithoven refuses to compile that:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(preimage: <span class="type">string</span>)
+{
+    <span class="keyword">return</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b&quot;</span>;
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 6:5: NoSigRequired(&quot;No signature check gates the top-level path: the return at line 6:5 can succeed without any signature.&quot;)</code></pre>
+<h2 id="how-to-create-the-hash">How to create the hash</h2>
+<p>Use 32 random bytes, and hash the bytes, not their hex text.</p>
+<pre class="code" data-language="js"><code><span class="keyword">import</span> { createHash, randomBytes } <span class="keyword">from</span> <span class="string">&quot;node:crypto&quot;</span>;
+
+<span class="keyword">const</span> sha256 = (data) =&gt; createHash(<span class="string">&quot;sha256&quot;</span>).update(data).digest();
+<span class="keyword">const</span> secret = randomBytes(<span class="number">32</span>);
+console.log(<span class="string">&quot;secret (keep private):&quot;</span>, secret.toString(<span class="string">&quot;hex&quot;</span>));
+console.log(<span class="string">&quot;hash for the contract:&quot;</span>, sha256(sha256(secret)).toString(<span class="string">&quot;hex&quot;</span>));</code></pre>
+<p>The number of <code>sha256</code> calls must match the contract. You have three common choices:</p>
+<div class="table"><table><thead><tr><th>In the contract</th><th>Hash size</th><th>Opcode</th></tr></thead>
+<tbody><tr><td><code>sha256(preimage)</code></td><td>32 bytes</td><td><code>OP_SHA256</code></td></tr>
+<tr><td><code>sha256(sha256(preimage))</code></td><td>32 bytes</td><td><code>OP_HASH256</code></td></tr>
+<tr><td><code>ripemd160(sha256(preimage))</code></td><td>20 bytes</td><td><code>OP_HASH160</code></td></tr></tbody></table></div>
+<p>Pick the one that the other side of your protocol uses. Lightning payment hashes are a single <code>sha256</code>.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Reveal</td><td>Alice, with the secret</td><td>nothing special</td><td><code>sig_alice</code>, <code>preimage</code> (the secret), script</td><td>128 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 73 bytes):</p>
+<pre class="code" data-language="script"><code><span class="function">OP_HASH256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of preimage&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUALVERIFY</span>
+<span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>aa6b20cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb6c7c882103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac</code></pre>
+</details><h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>A <code>0x</code> prefix on the hash.</strong> <code>&quot;0x...&quot;</code> is read as text, so no secret will ever match. Write the hex digits alone: 64 for SHA-256, 40 for HASH160.</li>
+<li><strong>A secret people can guess.</strong> The hash of a word or a date can be found by trying them all. Use 32 random bytes.</li>
+<li><strong>No way out.</strong> If the secret is lost, so are the coins. An <a href="../../contracts/htlc/">HTLC</a> adds a refund after a timeout.</li>
+<li><strong>Relying on the length.</strong> This contract accepts any matching secret up to 520 bytes, although nodes relay only up to 80. That matters when the same secret must also work on another network: see <a href="../../contracts/atomic-swap/#what-can-go-wrong">atomic swaps</a>.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/hash-lock.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/hash-lock.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

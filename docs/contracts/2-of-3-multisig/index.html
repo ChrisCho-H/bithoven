@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2-of-3 multisig script: SegWit, taproot and legacy | Bithoven</title>
+<meta name="description" content="Bitcoin 2-of-3 multisig in P2WSH, taproot (OP_CHECKSIGADD) and P2SH, with the exact witness for each and how to import it into a wallet.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="2-of-3 multisig script: SegWit, taproot and legacy">
+<meta property="og:description" content="Bitcoin 2-of-3 multisig in P2WSH, taproot (OP_CHECKSIGADD) and P2SH, with the exact witness for each and how to import it into a wallet.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"2-of-3 multisig script: SegWit, taproot and legacy","description":"Bitcoin 2-of-3 multisig in P2WSH, taproot (OP_CHECKSIGADD) and P2SH, with the exact witness for each and how to import it into a wallet.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"2-of-3 multisig","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/" aria-current="page">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>2-of-3 multisig script: SegWit, taproot and legacy</h1>
+<p>Any two of three keys can spend. One lost key does not lose the coins, and one stolen key does not steal them.</p>
+<h2 id="segwit">SegWit</h2>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * 2-of-3 multisig (SegWit)
+ *
+ * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKMULTISIG.
+ *
+ * All three signatures are declared, but the witness carries only the two that
+ * exist, after one empty item (OP_CHECKMULTISIG removes one item too many). If
+ * Alice and Carol sign, it is [empty, sig_carol, sig_alice, script].
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+(sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>, sig_carol: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+        (sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+        (sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>),
+        (sig_carol, <span class="string">&quot;03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>)
+    ];
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Alice and Bob</td><td>Alice and Bob, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_bob</code>, <code>sig_alice</code>, script</td><td>146 vB</td></tr>
+<tr><td>Alice and Carol</td><td>Alice and Carol, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_carol</code>, <code>sig_alice</code>, script</td><td>146 vB</td></tr>
+<tr><td>Bob and Carol</td><td>Bob and Carol, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_carol</code>, <code>sig_bob</code>, script</td><td>146 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2WSH, 105 bytes):</p>
+<pre class="code" data-language="script"><code><span class="function">OP_2</span> <span class="string">&lt;carol's key&gt;</span> <span class="string">&lt;bob's key&gt;</span> <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_3</span> <span class="function">OP_CHECKMULTISIG</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae</code></pre>
+</details><h2 id="taproot">Taproot</h2>
+<p>Taproot has no <code>OP_CHECKMULTISIG</code>. Bithoven uses <code>OP_CHECKSIGADD</code>, which counts valid signatures (<a href="https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki">BIP-342</a>). Taproot keys are 32 bytes: the SegWit key without its first byte.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target taproot;
+
+<span class="comment">/*
+ * 2-of-3 multisig (taproot)
+ *
+ * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKSIG and
+ * OP_CHECKSIGADD, because OP_CHECKMULTISIG is disabled in tapscript.
+ *
+ * The witness has one item per key: a signature, or an empty item for whoever
+ * does not sign. If Alice and Carol sign, it is
+ * [sig_carol, empty, sig_alice, script, control block].
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+(sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>, sig_carol: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+        (sig_alice, <span class="string">&quot;be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+        (sig_bob, <span class="string">&quot;bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>),
+        (sig_carol, <span class="string">&quot;a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>)
+    ];
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_taproot">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3_taproot.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Alice and Bob</td><td>Alice and Bob, at any time</td><td>nothing special</td><td>empty (no sig_carol), <code>sig_bob</code>, <code>sig_alice</code>, script, control block</td><td>151 vB</td></tr>
+<tr><td>Alice and Carol</td><td>Alice and Carol, at any time</td><td>nothing special</td><td><code>sig_carol</code>, empty (no sig_bob), <code>sig_alice</code>, script, control block</td><td>151 vB</td></tr>
+<tr><td>Bob and Carol</td><td>Bob and Carol, at any time</td><td>nothing special</td><td><code>sig_carol</code>, <code>sig_bob</code>, empty (no sig_alice), script, control block</td><td>151 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2TR script path, 104 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIGADD</span> <span class="string">&lt;carol's key&gt;</span> <span class="function">OP_CHECKSIGADD</span> <span class="function">OP_2</span> <span class="function">OP_NUMEQUAL</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>20be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ba20a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2dba529c</code></pre>
+</details><h2 id="legacy-p2sh">Legacy P2SH</h2>
+<p>For systems that only accept addresses starting with <code>3</code>. It costs more than twice as much to spend.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target legacy;
+
+<span class="comment">/*
+ * 2-of-3 multisig (legacy P2SH)
+ *
+ * The same contract as multisig_2of3.bithoven for an old-style address that
+ * starts with 3. Use it only where SegWit is not supported: it costs more to
+ * spend, and third parties can change the transaction id before it confirms.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+(sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>, sig_carol: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+        (sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+        (sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>),
+        (sig_carol, <span class="string">&quot;03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>)
+    ];
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_legacy">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3_legacy.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th><code>scriptSig</code> pushes, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Alice and Bob</td><td>Alice and Bob, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_bob</code>, <code>sig_alice</code>, script</td><td>338 vB</td></tr>
+<tr><td>Alice and Carol</td><td>Alice and Carol, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_carol</code>, <code>sig_alice</code>, script</td><td>338 vB</td></tr>
+<tr><td>Bob and Carol</td><td>Bob and Carol, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_carol</code>, <code>sig_bob</code>, script</td><td>338 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2SH, 105 bytes):</p>
+<pre class="code" data-language="script"><code><span class="function">OP_2</span> <span class="string">&lt;carol's key&gt;</span> <span class="string">&lt;bob's key&gt;</span> <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_3</span> <span class="function">OP_CHECKMULTISIG</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae</code></pre>
+</details><h2 id="the-witness-is-different-in-each-version">The witness is different in each version</h2>
+<div class="table"><table><thead><tr><th></th><th>SegWit and legacy</th><th>Taproot</th></tr></thead>
+<tbody><tr><td>Signatures to give</td><td>Exactly two</td><td>Exactly two</td></tr>
+<tr><td>For the key that does not sign</td><td>Nothing</td><td>An empty item</td></tr>
+<tr><td>Extra item</td><td>One empty item, directly before the signatures</td><td>None</td></tr>
+<tr><td>Alice and Carol sign</td><td><code>[empty, sig_carol, sig_alice, script]</code></td><td><code>[sig_carol, empty, sig_alice, script, control block]</code></td></tr></tbody></table></div>
+<p>The extra item exists because <code>OP_CHECKMULTISIG</code> has always removed one item too many from the stack. It must be empty.</p>
+<p>The last declared signer comes first, because <a href="../../guides/if-else-and-witness/#which-item-goes-where">the witness is the declaration upside down</a>.</p>
+<h2 id="use-it-with-a-wallet">Use it with a wallet</h2>
+<p>A contract that only checks signatures is also a standard wallet descriptor, so existing wallets can watch it and sign for it. These describe exactly the same addresses as the contracts above:</p>
+<pre class="code" data-language="text"><code>wsh(multi(2,&lt;Carol's key&gt;,&lt;Bob's key&gt;,&lt;Alice's key&gt;))
+tr(50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0,multi_a(2,&lt;Alice's key&gt;,&lt;Bob's key&gt;,&lt;Carol's key&gt;))</code></pre>
+<p>In the SegWit version the keys are in reverse order, because that is how Bithoven puts them in the script. In the taproot version the first value is a key that nobody can sign with, which leaves the script as the only way to spend. <code>multi_a</code> (<a href="https://github.com/bitcoin/bips/blob/master/bip-0387.mediawiki">BIP-387</a>) needs Bitcoin Core 24.0 or newer.</p>
+<p>We tested both with Bitcoin Core: two wallets, each with one private key, imported the descriptor, saw the coins and signed one after the other with <code>walletprocesspsbt</code>.</p>
+<p>To watch the address, import the descriptor into a wallet without private keys:</p>
+<pre class="code" data-language="bash"><code>bitcoin-cli -named createwallet wallet_name=watch disable_private_keys=true
+bitcoin-cli getdescriptorinfo <span class="string">&quot;wsh(multi(2,&lt;Carol's key&gt;,&lt;Bob's key&gt;,&lt;Alice's key&gt;))&quot;</span>
+bitcoin-cli -rpcwallet=watch importdescriptors <span class="string">'[{&quot;desc&quot;: &quot;&lt;your descriptor&gt;#&lt;checksum&gt;&quot;, &quot;timestamp&quot;: &quot;now&quot;}]'</span></code></pre>
+<p>The second command prints the <code>checksum</code>. <code>&quot;now&quot;</code> is for a new address. To find an earlier deposit, use its time in Unix seconds, without quotes.</p>
+<p>To sign, import into a normal wallet and write your own private key (WIF) in the place of your public key. A normal wallet refuses a descriptor that has only public keys.</p>
+<h2 id="2-of-2">2-of-2</h2>
+<p>Leave out a key and both people must always agree:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target taproot;
+
+<span class="comment">/*
+ * 2-of-2 multisig (taproot)
+ *
+ * Alice and Bob must both sign. Taproot has no OP_CHECKMULTISIG, so this
+ * compiles to OP_CHECKSIG and OP_CHECKSIGADD. Taproot keys are 32 bytes
+ * (x-only), one byte shorter than SegWit keys.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+(sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+        (sig_alice, <span class="string">&quot;be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+        (sig_bob, <span class="string">&quot;bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>)
+    ];
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Spend</td><td>Alice and Bob, at any time</td><td>nothing special</td><td><code>sig_bob</code>, <code>sig_alice</code>, script, control block</td><td>142 vB</td></tr></tbody></table></div>
+<p>Bithoven compiles it to this script (P2TR script path, 70 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIGADD</span> <span class="function">OP_2</span> <span class="function">OP_NUMEQUAL</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>20be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ba529c</code></pre>
+</details><p>A 2-of-2 has no backup. If either key is lost, so are the coins. <a href="../../contracts/two-factor-wallet/">A timeout</a> fixes that.</p>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Three signatures.</strong> Give exactly two. With three, Bitcoin Core rejects the taproot version with <code>finished with a false/empty top stack element</code> and the SegWit version with <code>Dummy CHECKMULTISIG argument must be zero</code>.</li>
+<li><strong>Signatures in the wrong order.</strong> In the SegWit version you get <code>Signature must be zero for failed CHECK(MULTI)SIG operation</code>, in the taproot version <code>Invalid Schnorr signature</code>.</li>
+<li><strong>An empty item for the missing signer in SegWit.</strong> That is only right for taproot.</li>
+<li><strong>A member&#39;s key as the taproot internal key.</strong> That member could spend alone. Use the key above that nobody can sign with.</li>
+<li><strong>Backing up only the keys.</strong> You also need all three public keys, or the script, to spend. Two private keys alone are not enough. For taproot, keep the internal public key as well.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/2-of-3-multisig.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/2-of-3-multisig.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

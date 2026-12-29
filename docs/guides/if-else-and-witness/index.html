@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin Script if/else: OP_IF and the witness stack | Bithoven</title>
+<meta name="description" content="How OP_IF, OP_ELSE and the witness stack work together: which item goes where, how to pick a branch, and why the order looks upside down.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin Script if/else: OP_IF and the witness stack">
+<meta property="og:description" content="How OP_IF, OP_ELSE and the witness stack work together: which item goes where, how to pick a branch, and why the order looks upside down.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin Script if/else: OP_IF and the witness stack","description":"How OP_IF, OP_ELSE and the witness stack work together: which item goes where, how to pick a branch, and why the order looks upside down.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"If/else and witness order","item":"https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/" aria-current="page">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin Script if/else: OP_IF and the witness stack</h1>
+<p><code>OP_IF</code> takes the top item of the stack. If it is true the script runs the first branch, otherwise the <code>OP_ELSE</code> branch. The person who spends provides that item, so they choose the path.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">// Path 1</span>
+(refund: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+<span class="comment">// Path 2</span>
+(refund: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<p>compiles to:</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;144&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="function">OP_SHA256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of preimage&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUALVERIFY</span>
+    <span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<h2 id="which-item-goes-where">Which item goes where</h2>
+<p>A declaration lists the items in the order the script uses them. The script takes items from the top of the stack, so the first one must be on top. The witness lists the stack from the bottom up, so the first declared item goes <strong>last</strong>, just before the script.</p>
+<p>For Bob&#39;s path:</p>
+<pre class="code" data-language="text"><code>declared     (refund, preimage, sig_bob)
+
+stack        refund      &lt;- top, used first
+             preimage
+             sig_bob     &lt;- bottom, used last
+
+witness      [ sig_bob, preimage, refund, script ]</code></pre>
+<p>In JavaScript:</p>
+<pre class="code" data-language="js"><code><span class="keyword">const</span> TRUE = Buffer.<span class="keyword">from</span>([<span class="number">1</span>]);
+<span class="keyword">const</span> FALSE = Buffer.alloc(<span class="number">0</span>);
+
+<span class="keyword">const</span> bobsItems = [FALSE, secret, bobSignature]; <span class="comment">// as declared</span>
+tx.setWitness(<span class="number">0</span>, [...bobsItems.reverse(), script]);</code></pre>
+<p>Each path gives only its own items. Alice&#39;s refund has two, Bob&#39;s claim has three.</p>
+<h2 id="true-and-false">True and false</h2>
+<p><code>true</code> must be exactly the byte <code>01</code>, and <code>false</code> must be an empty item. A byte <code>00</code> or a number like <code>02</code> is refused with <code>OP_IF/NOTIF argument must be minimal</code>. If you see that message, check the order first: another item is probably where the flag should be.</p>
+<h2 id="two-ways-to-branch">Two ways to branch</h2>
+<p><strong>On a flag.</strong> The spender says which path they want, as above. It costs one item of one byte or none.</p>
+<p><strong>On a signature.</strong> The script tries a signature and takes the other path if there is none:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(sig_owner: <span class="type">signature</span>)
+(sig_owner: <span class="type">signature</span>, sig_recovery: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> <span class="function">checksig</span>(sig_owner, <span class="string">&quot;03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982&quot;</span>) {
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">52560</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_recovery, <span class="string">&quot;025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f&quot;</span>);
+    }
+}</code></pre>
+<p>The owner&#39;s spend needs one signature and no flag. For the recovery path, <code>sig_owner</code> must be an <strong>empty item</strong>. A wrong signature does not take you to the <code>else</code> branch: nodes refuse the transaction.</p>
+<h2 id="more-than-two-paths">More than two paths</h2>
+<p>There is no <code>else if</code>. Put the second <code>if</code> inside the <code>else</code> block and write one declaration for each <code>return</code>, in the same order:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(first: <span class="type">bool</span>, sig_a: <span class="type">signature</span>)
+(first: <span class="type">bool</span>, second: <span class="type">bool</span>, sig_b: <span class="type">signature</span>)
+(first: <span class="type">bool</span>, second: <span class="type">bool</span>, sig_c: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> first {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_a, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">if</span> second {
+            <span class="function">older</span> <span class="number">144</span>;
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_b, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+        } <span class="keyword">else</span> {
+            <span class="function">older</span> <span class="number">1008</span>;
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_c, <span class="string">&quot;03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>);
+        }
+    }
+}</code></pre>
+<h2 id="what-both-paths-need">What both paths need</h2>
+<p>Check it once, before the <code>if</code>, and put it first in every declaration. This saves a copy of the key in the script:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(sig_user: <span class="type">signature</span>, with_service: <span class="type">bool</span>, sig_service: <span class="type">signature</span>)
+(sig_user: <span class="type">signature</span>, with_service: <span class="type">bool</span>)
+{
+    <span class="keyword">verify</span> <span class="function">checksig</span>(sig_user, <span class="string">&quot;03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32&quot;</span>);
+    <span class="keyword">if</span> with_service {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_service, <span class="string">&quot;027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56a&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">12960</span>;
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    }
+}</code></pre>
+<h2 id="taproot-a-branch-can-be-its-own-script">Taproot: a branch can be its own script</h2>
+<p>With taproot you can also put each path into its own script and build a tree. Only the script that is used appears on the blockchain, which is cheaper and more private. Bithoven compiles one script at a time, so compile each path as its own contract and pass all of them to your library as the script tree.</p>
+
+<footer>
+<p><a href="../../guides/if-else-and-witness.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/if-else-and-witness.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

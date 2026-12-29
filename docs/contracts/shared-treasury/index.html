@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared bitcoin treasury: thresholds, backups and tiers | Bithoven</title>
+<meta name="description" content="Three bitcoin scripts for money that several people control: two thresholds, partners with a backup lawyer, and a three-tier company treasury.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Shared bitcoin treasury: thresholds, backups and tiers">
+<meta property="og:description" content="Three bitcoin scripts for money that several people control: two thresholds, partners with a backup lawyer, and a three-tier company treasury.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Shared bitcoin treasury: thresholds, backups and tiers","description":"Three bitcoin scripts for money that several people control: two thresholds, partners with a backup lawyer, and a three-tier company treasury.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Shared treasury","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/" aria-current="page">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Shared bitcoin treasury: thresholds, backups and tiers</h1>
+<p>A plain multisig has one rule. These three contracts have several: different people, or fewer people, can act as time passes.</p>
+<h2 id="two-thresholds">Two thresholds</h2>
+<p>Any two of three can spend coins that are at least a day old. All three together can spend right away.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Shared fund: two of three after a day, or all three at once
+ *
+ * Any two of the three parties can spend coins that have been here for at
+ * least a day (144 blocks). All three together can spend at any time.
+ *
+ * The day counts from the deposit, not from the vote. It gives the third party
+ * time to notice new coins, not time to object to a payment.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: any two, once the coins are a day old.</span>
+(two_approve: <span class="type">bool</span>, sig_a: <span class="type">signature</span>, sig_b: <span class="type">signature</span>, sig_c: <span class="type">signature</span>)
+<span class="comment">// Path 2: all three, at any time.</span>
+(two_approve: <span class="type">bool</span>, sig_a: <span class="type">signature</span>, sig_b: <span class="type">signature</span>, sig_c: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> two_approve {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+            (sig_a, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+            (sig_b, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>),
+            (sig_c, <span class="string">&quot;03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>)
+        ];
+    } <span class="keyword">else</span> {
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">3</span>,
+            (sig_a, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+            (sig_b, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>),
+            (sig_c, <span class="string">&quot;03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d&quot;</span>)
+        ];
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_voting">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_voting.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Two of three</td><td>Any two (here Alice and Bob), 144 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 144</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_b</code>, <code>sig_a</code>, <code>01</code> (two_approve is true), script</td><td>175 vB</td></tr>
+<tr><td>All three</td><td>All three, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_c</code>, <code>sig_b</code>, <code>sig_a</code>, empty (two_approve is false), script</td><td>193 vB</td></tr></tbody></table></div>
+<p>The delay counts from the deposit. It does not start when someone proposes a payment, so it gives nobody time to object to one. For that, see <a href="../../contracts/vault/">vault</a>.</p>
+<p>Bithoven compiles it to this script (P2WSH, 218 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;144&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="function">OP_2</span> <span class="string">&lt;c's key&gt;</span> <span class="string">&lt;b's key&gt;</span> <span class="string">&lt;a's key&gt;</span> <span class="function">OP_3</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="function">OP_3</span> <span class="string">&lt;c's key&gt;</span> <span class="string">&lt;b's key&gt;</span> <span class="string">&lt;a's key&gt;</span> <span class="function">OP_3</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>63029000b275522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae67532103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae68</code></pre>
+</details><h2 id="partners-with-a-backup">Partners with a backup</h2>
+<p>Two partners must both sign. From a fixed date, either of them can also act together with a lawyer, in case the other one is gone. <a href="https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki">BIP-65</a> describes this case.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Business partners with a lawyer as backup (the escrow example from BIP-65)
+ *
+ * Alice and Bob run a business and must both sign. From 2030-01-01 either of
+ * them can also spend together with their lawyer, Lenny, in case the other one
+ * is gone. The script cannot check that. Lenny can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: Alice and Bob, at any time.</span>
+(both_partners: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>)
+<span class="comment">// Path 2: Lenny and one partner, from 2030-01-01.</span>
+(both_partners: <span class="type">bool</span>, sig_lenny: <span class="type">signature</span>, sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> both_partners {
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+            (sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+            (sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>)
+        ];
+    } <span class="keyword">else</span> {
+        <span class="function">after</span> <span class="number">1893456000</span>;
+        <span class="keyword">verify</span> <span class="function">checksig</span>(sig_lenny, <span class="string">&quot;020c429e6f7617c46adddd05ab2191e183f64e8d5ed471cb9f539f30b4ced45170&quot;</span>);
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">1</span>,
+            (sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>),
+            (sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>)
+        ];
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=partnership">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/partnership.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Both partners</td><td>Alice and Bob, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_bob</code>, <code>sig_alice</code>, <code>01</code> (both_partners is true), script</td><td>167 vB</td></tr>
+<tr><td>Lenny and Alice</td><td>Lenny and either partner (here Alice), from 1 January 2030</td><td><code>nLockTime</code> ≥ 1893456000, <code>nSequence</code> below <code>0xffffffff</code></td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_alice</code>, <code>sig_lenny</code>, empty (both_partners is false), script</td><td>167 vB</td></tr></tbody></table></div>
+<p><code>verify checksig(sig_lenny, ...)</code> makes the lawyer&#39;s signature necessary, and the 1-of-2 after it accepts either partner. The lawyer can never act alone.</p>
+<p>The script cannot tell whether a partner is really gone. From that date, the lawyer and one partner can move the money even if the other partner objects, so choose the lawyer and the date with care.</p>
+<p>Bithoven compiles it to this script (P2WSH, 187 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_2</span> <span class="string">&lt;bob's key&gt;</span> <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;1893456000&gt;</span> <span class="function">OP_CHECKLOCKTIMEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;lenny's key&gt;</span> <span class="function">OP_CHECKSIGVERIFY</span>
+    <span class="function">OP_1</span> <span class="string">&lt;bob's key&gt;</span> <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>63522102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8452ae670480d8db70b17521020c429e6f7617c46adddd05ab2191e183f64e8d5ed471cb9f539f30b4ced45170ad512102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8452ae68</code></pre>
+</details><h2 id="three-tiers-with-nested-if">Three tiers with nested if</h2>
+<p>Two officers can always spend. After 90 days one officer and the recovery key are enough. After a year the recovery key alone is enough.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Nested if/else: a company treasury in three tiers
+ *
+ *   - Two officers together: any time.
+ *   - One officer with the recovery key: after 90 days without a move.
+ *   - The recovery key alone: after about a year without a move.
+ *
+ * Two conditionals give three paths, so there are three declarations, in the
+ * order the returns appear below. Each path lists only the flags it reads.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: both officers.</span>
+(officers: <span class="type">bool</span>, sig_ceo: <span class="type">signature</span>, sig_cfo: <span class="type">signature</span>)
+<span class="comment">// Path 2: one officer and the recovery key, after 90 days.</span>
+(officers: <span class="type">bool</span>, assisted: <span class="type">bool</span>, sig_recovery: <span class="type">signature</span>, sig_ceo: <span class="type">signature</span>, sig_cfo: <span class="type">signature</span>)
+<span class="comment">// Path 3: the recovery key alone, after a year.</span>
+(officers: <span class="type">bool</span>, assisted: <span class="type">bool</span>, sig_recovery: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> officers {
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+            (sig_ceo, <span class="string">&quot;02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d&quot;</span>),
+            (sig_cfo, <span class="string">&quot;037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094&quot;</span>)
+        ];
+    } <span class="keyword">else</span> {
+        <span class="keyword">if</span> assisted {
+            <span class="function">older</span> <span class="number">12960</span>;
+            <span class="keyword">verify</span> <span class="function">checksig</span>(sig_recovery, <span class="string">&quot;025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f&quot;</span>);
+            <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">1</span>,
+                (sig_ceo, <span class="string">&quot;02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d&quot;</span>),
+                (sig_cfo, <span class="string">&quot;037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094&quot;</span>)
+            ];
+        } <span class="keyword">else</span> {
+            <span class="function">older</span> <span class="number">52560</span>;
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_recovery, <span class="string">&quot;025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f&quot;</span>);
+        }
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=nestedif">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/nestedif.bithoven">Source file</a></p>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Two officers</td><td>CEO and CFO, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_cfo</code>, <code>sig_ceo</code>, <code>01</code> (officers is true), script</td><td>178 vB</td></tr>
+<tr><td>One officer and recovery key</td><td>Either officer (here the CFO) with the recovery key, after 12,960 blocks</td><td>version 2, <code>nSequence</code> = 12960</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_cfo</code>, <code>sig_recovery</code>, <code>01</code> (assisted is true), empty (officers is false), script</td><td>178 vB</td></tr>
+<tr><td>Recovery key alone</td><td>The recovery key, after 52,560 blocks</td><td>version 2, <code>nSequence</code> = 52560</td><td><code>sig_recovery</code>, empty (assisted is false), empty (officers is false), script</td><td>159 vB</td></tr></tbody></table></div>
+<p>Each path declares only the flags it reads. The first path never looks at <code>assisted</code>, so its declaration does not have it.</p>
+<p>Bithoven compiles it to this script (P2WSH, 229 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_2</span> <span class="string">&lt;cfo's key&gt;</span> <span class="string">&lt;ceo's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="keyword">OP_IF</span>
+        <span class="string">&lt;12960&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+        <span class="string">&lt;recovery's key&gt;</span> <span class="function">OP_CHECKSIGVERIFY</span>
+        <span class="function">OP_1</span> <span class="string">&lt;cfo's key&gt;</span> <span class="string">&lt;ceo's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+    <span class="keyword">OP_ELSE</span>
+        <span class="string">&lt;52560&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+        <span class="string">&lt;recovery's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="keyword">OP_ENDIF</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>635221037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c00942102da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d52ae676302a032b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fad5121037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c00942102da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d52ae670350cd00b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac6868</code></pre>
+</details><h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Treating the delay as a review period.</strong> <code>older</code> measures the age of the coins, not of a decision.</li>
+<li><strong>Forgetting that every coin has its own clock.</strong> Change from a payment is a new coin with a new clock.</li>
+<li><strong>One declaration for several paths.</strong> Write one per <code>return</code>, in the same order:</li>
+</ul>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(officers: <span class="type">bool</span>, sig_ceo: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> officers {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_ceo, <span class="string">&quot;02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">12960</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_ceo, <span class="string">&quot;02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d&quot;</span>);
+    }
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 4:18: DeclarationPathMismatch(&quot;contract has 2 terminating spending paths but 1 stack declaration(s) were provided; each path needs exactly one declaration.&quot;)</code></pre>
+
+<footer>
+<p><a href="../../contracts/shared-treasury.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/shared-treasury.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

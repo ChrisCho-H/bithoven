@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Write Bitcoin contracts with an AI assistant | Bithoven</title>
+<meta name="description" content="Teach Claude Code, Cursor, Codex, ChatGPT and others to write Bithoven: a one-command skill, a prompt to paste, and how to check the result.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Write Bitcoin contracts with an AI assistant">
+<meta property="og:description" content="Teach Claude Code, Cursor, Codex, ChatGPT and others to write Bithoven: a one-command skill, a prompt to paste, and how to check the result.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Write Bitcoin contracts with an AI assistant","description":"Teach Claude Code, Cursor, Codex, ChatGPT and others to write Bithoven: a one-command skill, a prompt to paste, and how to check the result.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Use with AI assistants","item":"https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/" aria-current="page">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Write Bitcoin contracts with an AI assistant</h1>
+<p>General AI models have seen little Bithoven. Give them the language reference and a way to compile, so that they can correct their own mistakes. Then check the result yourself.</p>
+<h2 id="coding-agents-install-the-skill">Coding agents: install the skill</h2>
+<p>For Claude Code, Codex, Cursor, GitHub Copilot and other agents that support skills:</p>
+<pre class="code" data-language="bash"><code>npx skills add ChrisCho-H/bithoven</code></pre>
+<p>The skill holds the <a href="../../guides/language-reference/">language reference</a> and a script that compiles a contract and prints the error. The agent loads it when you ask for a Bitcoin contract.</p>
+<p>Without the installer, copy the folder <a href="https://github.com/ChrisCho-H/bithoven/tree/main/skills/bithoven"><code>skills/bithoven</code></a> into your agent&#39;s skills folder. For Claude Code that is <code>.claude/skills/</code> in your project.</p>
+<h2 id="chat-assistants-paste-this">Chat assistants: paste this</h2>
+<p>For an assistant that can open links:</p>
+<pre class="code" data-language="text"><code>Read https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md first.
+
+Then write a Bithoven contract with these rules:
+- &lt;who can spend, and with what&gt;
+- &lt;who else can spend, and after how long&gt;
+
+Use target segwit. Give me the contract, the witness for each path in order, and
+what nSequence, nLockTime or transaction version each path needs. List anything
+that Bitcoin Script cannot enforce. Do not guess syntax that is not in the
+reference.</code></pre>
+<p>If the assistant cannot open links, open <a href="https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md">the reference as Markdown</a> and paste its text before the request.</p>
+<h2 id="check-the-result">Check the result</h2>
+<ol>
+<li><strong>Compile it</strong> in the <a href="https://bithoven-lang.github.io/bithoven/ide/">web IDE</a> or with <code>npm install bithoven</code>. If there is an error, paste the message back. It names the line and the rule.</li>
+<li><strong>Compare it with a tested contract.</strong> Changing one from <a href="../../contracts/">the library</a> is safer than starting from nothing.</li>
+<li><strong>Look for what the compiler cannot see:</strong><ul>
+<li>Is any hash written with <code>0x</code>, or not exactly 64 hex digits long (40 for <code>ripemd160</code>)?</li>
+<li>Does a path have both a height and a time?</li>
+<li>Does the text claim that a path &quot;expires&quot;? Bitcoin cannot do that.</li>
+<li>Does it claim to check amounts or destinations? Bitcoin Script cannot.</li>
+<li>For taproot, who holds the internal key? They can spend without the contract.</li>
+<li>Are the keys yours? An assistant may invent keys, and coins sent to an invented key are lost.</li>
+</ul>
+</li>
+<li><strong>Spend every path on regtest</strong> with <a href="../../guides/spend-a-contract/">this program</a> before you use real money.</li>
+</ol>
+<p>Never give an assistant a private key that holds money.</p>
+<h2 id="for-tools-and-crawlers">For tools and crawlers</h2>
+<div class="table"><table><thead><tr><th>File</th><th>Content</th></tr></thead>
+<tbody><tr><td><a href="https://bithoven-lang.github.io/bithoven/docs/llms.txt">llms.txt</a></td><td>An index of all pages with a line about each</td></tr>
+<tr><td><a href="https://bithoven-lang.github.io/bithoven/docs/llms-full.txt">llms-full.txt</a></td><td>All pages in one Markdown file</td></tr>
+<tr><td><code>&lt;page address&gt;.md</code></td><td>Any page as Markdown, for example <a href="https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md">contracts/htlc.md</a></td></tr>
+<tr><td><a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/examples.json">examples.json</a></td><td>Every example with its spending paths and witness, for programs</td></tr></tbody></table></div>
+<p>The contracts and this documentation are under the MIT licence.</p>
+
+<footer>
+<p><a href="../../guides/ai-assistants.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/ai-assistants.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

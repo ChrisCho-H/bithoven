@@ -1,0 +1,3808 @@
+This file holds the whole Bithoven documentation as Markdown. Bithoven is an imperative language that compiles to Bitcoin Script. The language reference comes first.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/ -->
+
+# Bithoven language reference
+
+Bithoven is an imperative language for Bitcoin contracts. A contract says who can spend a coin and when. The compiler turns it into Bitcoin Script and refuses any contract that could be spent without a valid signature. This page covers all of version 0.1.0.
+
+## A complete contract
+
+Bob can take the coins with a secret. After 144 blocks Alice can take them back.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+// Path 1: Alice's refund.
+(refund: bool, sig_alice: signature)
+// Path 2: Bob's claim.
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        older 144;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        verify sha256(preimage) == "43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+## Structure
+
+1. Two pragmas, version first. The target is `legacy` (P2SH), `segwit` (P2WSH) or `taproot` (one tapscript leaf).
+2. One declaration `(name: type, ...)` per spending path, in the order the paths' `return`s appear. A contract with two `if`s has three paths and three declarations.
+3. A declaration lists its items in the order that path uses them. Items used before a branch, such as the condition, come first and are the same in every path below it.
+4. Every declared item is used exactly once on its path.
+5. Every `if` has an `else`. There is no `else if`: put the second `if` inside the `else` block. An `if`/`else` is the last statement of its block.
+6. Every path ends with `return <bool>;` and must need a valid signature.
+
+There are no parameters, constants, assignments, loops or functions. Keys and hashes are literals. To reuse a contract, build the source text with the values filled in.
+
+## Statements
+
+| Statement | Meaning |
+|---|---|
+| `verify <bool>;` | The spend fails unless this is true. |
+| `return <bool>;` | Ends the path. The spend is valid if this is true. |
+| `if <bool> { ... } else { ... }` | Picks a path. |
+| `older <n>;` | At least `n` blocks since the deposit confirmed. 0 to 65535, about 15 months. |
+| `after <n>;` | Below 500000000, block height `n`. From 500000000 up, Unix time in seconds. |
+
+`older` and `after` take a number, never a variable or parentheses.
+
+## Types and expressions
+
+Types are `bool`, `number` (±2147483647), `string` (up to 520 bytes) and `signature` (ECDSA in `segwit` and `legacy`, Schnorr in `taproot`). A `signature` can only go into `checksig`: it cannot be hashed, measured or compared. A string literal in double quotes is read as hex if it is valid hex, otherwise as text.
+
+| Expression | Notes |
+|---|---|
+| `checksig(sig, "<key>")` | One signature. |
+| `checksig[2, (sig_a, "<A>"), (sig_b, "<B>"), (sig_c, "<C>")]` | Any 2 of these 3. At most 20 keys in `segwit` and 15 in `legacy`. |
+| `sha256(x)`, `ripemd160(x)` | Hash a `string`, `number` or `bool`. `sha256(sha256(x))` becomes `OP_HASH256` and `ripemd160(sha256(x))` becomes `OP_HASH160`. |
+| `len(x)` | Length in bytes. Uses up `x`, so you cannot also hash it. |
+| `==` `!=` | Two values of the same type, except signatures. |
+| `<` `<=` `>` `>=` | Numbers. |
+| `+` `-` `max(a, b)` `min(a, b)` `++a` `--a` `abs(a)` `negate(a)` | Numbers. No multiplication or division. |
+| `&&` `\|\|` `!` | Booleans. `&&` and `\|\|` have the same precedence, so use parentheses when you mix them. |
+
+Keys are hex without a prefix: 33 bytes starting with `02` or `03` for `segwit` and `legacy`, 32 bytes (x-only) for `taproot`.
+
+## Spending a contract
+
+- The first declared item is the top of the stack, so it goes last in the witness, right before the script. Taproot adds the control block after the script. `legacy` has the same items in the same order, as pushes in the `scriptSig`.
+- `true` is the byte `01`. `false` and a missing signature are empty items.
+- Multisig: give exactly as many signatures as needed. One too many fails.
+  - `segwit` and `legacy`: nothing for a key that does not sign, and one extra empty item directly before the signatures of each multisig. The 2-of-3 above, signed by A and C: `[empty, sig_c, sig_a, script]`.
+  - `taproot`: an empty item for each key that does not sign, and no extra item. The same spend: `[sig_c, empty, sig_a, script, control block]`.
+- To take the `else` side of `if checksig(...)`, give an empty item in place of the signature. Nodes refuse a wrong signature. For a multisig, `segwit` and `legacy` need one empty item per required signature plus the extra one, and `taproot` needs one per key.
+- `older n`: transaction version 2 and the input's `nSequence` set to `n`.
+- `after n`: `nLockTime` at least `n` and of the same kind (height or time), and `nSequence` below `0xffffffff`.
+- Keep the script. The address is only its hash, and nobody can spend without it. For `taproot` also keep the internal public key and any other scripts of the tree, because the control block is made from them.
+- A `taproot` address also has an internal key, and **whoever holds its private key can spend without the contract**. If only the contract may decide, use the BIP-341 key that has no known private key: `50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0`.
+
+## What the compiler does not catch
+
+- **`"0x..."` is text, not hex.** So is hex with an odd number of digits. A hash written that way never matches, so that path can never be spent. Check that a SHA-256 hash has 64 hex digits and a HASH160 has 40.
+- **A height and a time in one path.** `after 900000; after 1800000000;` compiles, but no transaction can satisfy both, so that path can never be spent.
+- **The number of keys.** A `segwit` multisig with more than 20 keys, or a `legacy` one with more than 15, compiles and can never be spent.
+- **The length of a secret.** A hash lock accepts any preimage up to 520 bytes, and nodes relay only up to 80 in `segwit` and `taproot`. Lightning and most contracts on other chains use exactly 32. So in a swap the side that locks the bitcoin must pick the secret, and the contract on the other chain must accept only 32 bytes.
+- **The size of the script.** At most 3,600 bytes for `segwit` and 520 for `legacy`, both with at most 201 opcodes.
+
+## What Bitcoin Script cannot do
+
+- Close a path at a date. A timelock only opens one: "Bob can claim until block N" is not possible, only "Alice can also spend from block N".
+- See amounts, destinations, other inputs or outside data.
+- Remember anything. `older` counts from the block that confirmed the coins, not from a request to withdraw.
+
+## Compiler errors
+
+| Error | Usual cause | Fix |
+|---|---|---|
+| `ParseError` | `else if`, a missing `;`, a trailing comma, single quotes | See Structure. |
+| `DeclarationPathMismatch` | Fewer or more declarations than paths, or paths that disagree on the items before a branch | Write one declaration per `return`, starting with the same items. |
+| `InvalidConsumptionOrder` | An item is used before one declared earlier | Reorder the declaration to match the code. |
+| `UnusedVariable`, `VariableConsumed` | An item is never used, or used twice | Declare it only on the paths that use it. |
+| `UndefinedVariable`, `DuplicateVariable` | A name is missing from this path's declaration, or in it twice | Fix the declaration. |
+| `NoReturn`, `UnreachableCode` | An `if` without `else`, or code after an `if` or `return` | Move shared checks before the `if`. |
+| `NoSigRequired`, `UselessSig` | A path that can succeed without a valid signature | Make `checksig` necessary on that path: `verify checksig(...)`, not `!checksig(...)` or `checksig(...) \|\| flag`. |
+| `DeadPath` | No path can succeed | Remove the contradiction. |
+| `MalformedPubkey` | A key in the wrong format for the target | 33 bytes for `segwit` and `legacy`, 32 for `taproot`. |
+| `TypeMismatch`, `InvalidOperation` | A key from the witness, an operator on the wrong type, or a multisig that asks for more signatures than keys | Use a literal key; compare like with like. |
+| `IntegerOverflow` | A number, string or locktime out of range | `older` stops at 65535. |
+
+## Check your work
+
+Compile every contract before you show it to anyone:
+
+```bash
+npm install bithoven      # or: cargo install bithoven
+```
+
+```js
+import { compile_program } from "bithoven";
+const { asm, hex, bytes } = compile_program(source).to_object(); // throws on error
+```
+
+With the Rust command line tool: `bithoven compile contract.bithoven --format asm`. In the browser: https://bithoven-lang.github.io/bithoven/ide/
+
+Then spend each path on regtest or signet, including the attempts that should fail. Never send real money to example keys. Bithoven is in beta and has not been independently audited.
+
+More: [contracts with tested spends](https://bithoven-lang.github.io/bithoven/docs/contracts/), [how to spend from Node.js](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/), [all docs in one file](https://bithoven-lang.github.io/bithoven/docs/llms-full.txt).
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/ -->
+
+# Spend a Bitcoin contract with Node.js
+
+This program compiles an HTLC, sends coins to it and spends them both ways, on a private test network on your own computer. The coins are worthless, so you can break things.
+
+## Run it
+
+You need Node.js 20 or later and [Bitcoin Core](https://bitcoincore.org/en/download/).
+
+```bash
+git clone https://github.com/ChrisCho-H/bithoven
+cd bithoven/example/nodejs
+npm install
+bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+npm run htlc
+```
+
+You should see something like this:
+
+```text
+contract address   bcrt1qfdz678hk2es97p8mlekpvq4eqvcwnv98wn2w553ygdh6qwrqs9wsnx62z4
+Bob claims         ec9fa8adda3a2201292198340c6960f92ce9958071556719a2f3755d6267d7bf
+Alice, too early   non-BIP68-final
+Alice, 10 blocks   807199db5357f1415794d688f98c3849138efdb942eb75b951660960e42c685f
+```
+
+Bob claimed one deposit with the secret. Alice's refund of the other was refused while the deposit was too young, and accepted after 10 blocks.
+
+## The program
+
+```js
+// Compile, fund and spend an HTLC on a local Bitcoin Core node.
+//
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+//   npm install
+//   npm run htlc
+//
+// The contract gets two deposits. Bob claims the first one with the secret.
+// Alice takes the second one back after the timeout, but not before it.
+
+import { createHash, randomBytes } from "node:crypto";
+import * as ecc from "@bitcoinerlab/secp256k1";
+import * as bitcoin from "bitcoinjs-lib";
+import { compile_program } from "bithoven";
+import { ECPairFactory } from "ecpair";
+import { check, deposit, mine, prepareWallet, rpc } from "./regtest.mjs";
+
+const network = bitcoin.networks.regtest;
+const { SIGHASH_ALL } = bitcoin.Transaction;
+const ECPair = ECPairFactory(ecc);
+const sha256 = (data) => createHash("sha256").update(data).digest();
+const hex = (bytes) => Buffer.from(bytes).toString("hex");
+
+// 1. Two keys and a random 32-byte secret.
+const alice = ECPair.makeRandom({ network });
+const bob = ECPair.makeRandom({ network });
+const secret = randomBytes(32);
+
+// 2. The contract. Bithoven has no parameters, so put the values in as text.
+const source = `
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(refund: bool, sig_alice: signature)
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        older 10;
+        return checksig(sig_alice, "${hex(alice.publicKey)}");
+    } else {
+        verify sha256(sha256(preimage)) == "${hex(sha256(sha256(secret)))}";
+        return checksig(sig_bob, "${hex(bob.publicKey)}");
+    }
+}`;
+
+// 3. Compile it and get the address. Keep the script: the address is only its
+//    hash, and nobody can spend the coins without the script itself.
+const script = Buffer.from(compile_program(source).bytes);
+const { address } = bitcoin.payments.p2wsh({ redeem: { output: script }, network });
+console.log("contract address  ", address);
+
+// 4. Build a transaction that spends one deposit. `items` lists the witness items
+//    in the order the contract declares them.
+function spend(coin, { to, sequence, items }) {
+  const tx = new bitcoin.Transaction();
+  tx.version = 2; // `older` needs version 2
+  tx.addInput(Buffer.from(coin.txid, "hex").reverse(), coin.vout, sequence);
+  tx.addOutput(bitcoin.address.toOutputScript(to, network), coin.value - 500n);
+
+  const sign = (key) => {
+    const digest = tx.hashForWitnessV0(0, script, coin.value, SIGHASH_ALL);
+    return bitcoin.script.signature.encode(key.sign(digest), SIGHASH_ALL);
+  };
+
+  // The first declared item is the top of the stack, so it goes last, right
+  // before the script.
+  tx.setWitness(0, [...items(sign).reverse(), script]);
+  return tx.toHex();
+}
+
+const TRUE = Buffer.from([1]);
+const FALSE = Buffer.alloc(0);
+
+await prepareWallet();
+const to = await rpc("getnewaddress");
+
+// 5. Bob claims the first deposit with the secret.
+const claim = spend(await deposit(address, 100_000), {
+  to,
+  sequence: 0xfffffffd,
+  items: (sign) => [FALSE, secret, sign(bob)],
+});
+console.log("Bob claims        ", await rpc("sendrawtransaction", claim));
+
+// 6. Alice takes the second deposit back. Her transaction is the same before and
+//    after the timeout: nSequence says how many blocks the deposit must have.
+const refund = spend(await deposit(address, 100_000), {
+  to,
+  sequence: 10,
+  items: (sign) => [TRUE, sign(alice)],
+});
+console.log("Alice, too early  ", await check(refund));
+await mine(9);
+console.log("Alice, 10 blocks  ", await rpc("sendrawtransaction", refund));
+await mine(1);
+```
+
+It uses a few small functions to talk to the node:
+
+```js
+// Small helpers for a local Bitcoin Core node in regtest mode, where you mine
+// your own blocks and the coins are worthless. Start one with:
+//
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+
+const NODE = process.env.BITCOIN_RPC ?? "http://127.0.0.1:18443";
+const LOGIN = process.env.BITCOIN_RPC_LOGIN ?? "demo:demo";
+const WALLET = "bithoven-demo";
+
+export async function rpc(method, ...params) {
+  const response = await fetch(`${NODE}/wallet/${WALLET}`, {
+    method: "POST",
+    headers: { authorization: "Basic " + Buffer.from(LOGIN).toString("base64") },
+    body: JSON.stringify({ method, params }),
+  });
+  if (response.status === 401) throw new Error("wrong user or password for the node");
+  const { result, error } = await response.json();
+  if (error) throw new Error(`${method}: ${error.message}`);
+  return result;
+}
+
+/** Makes sure the node has a wallet with coins to spend. */
+export async function prepareWallet() {
+  if (!(await rpc("listwallets")).includes(WALLET)) {
+    const { wallets } = await rpc("listwalletdir");
+    const exists = wallets.some(({ name }) => name === WALLET);
+    await rpc(exists ? "loadwallet" : "createwallet", WALLET);
+  }
+  if ((await rpc("getbalance")) < 1) await mine(101);
+}
+
+export async function mine(blocks) {
+  await rpc("generatetoaddress", blocks, await rpc("getnewaddress"));
+}
+
+/** Sends coins to `address`, confirms them, and returns the new output. */
+export async function deposit(address, sats) {
+  const txid = await rpc("sendtoaddress", address, sats / 1e8);
+  await mine(1);
+  const { decoded } = await rpc("gettransaction", txid, true, true);
+  const vout = decoded.vout.findIndex((o) => o.scriptPubKey.address === address);
+  return { txid, vout, value: BigInt(sats) };
+}
+
+/** Asks the node whether it would relay a transaction. Returns "ok" or the reason. */
+export async function check(hex) {
+  const [answer] = await rpc("testmempoolaccept", [hex]);
+  return answer.allowed ? "ok" : answer["reject-reason"];
+}
+```
+
+## The rules that matter
+
+1. **The witness is the declaration upside down.** The first declared item is the top of the stack, so it goes last, just before the script.
+2. **Booleans:** `true` is the byte `01`, `false` is an empty item.
+3. **`older n`** needs transaction version 2 and the input's `nSequence` set to `n`.
+4. **`after n`** needs `nLockTime` of at least `n` and `nSequence` below `0xffffffff`.
+5. **Keep the script.** The address holds only its hash. For taproot, keep the internal public key too.
+
+If the node refuses your transaction, look up its answer in [broadcast errors](https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors.md).
+
+## Use your own keys
+
+The keys and secrets in the example contracts are public. Anyone could take coins that you send to them.
+
+Bithoven has no parameters: a contract is text, and your values go into the text. That is what the template string in the program does. To do the same with one of the example files:
+
+```js
+import fs from "node:fs";
+import { randomBytes } from "node:crypto";
+import { compile_program } from "bithoven";
+
+const source = fs
+  .readFileSync("htlc.bithoven", "utf8")
+  .replaceAll("03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84", alicePublicKey)
+  .replaceAll("02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933", bobPublicKey)
+  .replaceAll("c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666", hashOfYourSecret);
+
+const { hex } = compile_program(source).to_object();
+```
+
+- **Public keys:** 33 bytes in hex, starting with `02` or `03`, for `segwit` and `legacy`. For `taproot`, leave out the first byte.
+- **Secrets:** 32 random bytes. Hash the bytes, not their hex text, in the same way as the contract: `htlc.bithoven` uses SHA-256 twice.
+- **Private keys** never go into a contract.
+
+## Taproot
+
+A taproot spend has one more item, the control block, and one witness item for every key of a multisig, empty for whoever does not sign. The output also has an internal key, and whoever holds its private key can spend without the script. If only the script should be able to spend, use the key without a known private key from [BIP-341](https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki), as this program does:
+
+```js
+// Compile, fund and spend a 2-of-3 taproot multisig on a local Bitcoin Core node.
+//
+//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+//   npm install
+//   npm run taproot
+
+import * as ecc from "@bitcoinerlab/secp256k1";
+import * as bitcoin from "bitcoinjs-lib";
+import { compile_program } from "bithoven";
+import { ECPairFactory } from "ecpair";
+import { deposit, mine, prepareWallet, rpc } from "./regtest.mjs";
+
+bitcoin.initEccLib(ecc);
+const network = bitcoin.networks.regtest;
+const ECPair = ECPairFactory(ecc);
+const hex = (bytes) => Buffer.from(bytes).toString("hex");
+
+// 1. Three keys. Taproot keys are 32 bytes: the public key without its first byte.
+const [alice, bob, carol] = [1, 2, 3].map(() => ECPair.makeRandom({ network }));
+const xonly = (key) => hex(key.publicKey.subarray(1));
+
+// 2. The contract.
+const source = `
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, "${xonly(alice)}"),
+        (sig_bob, "${xonly(bob)}"),
+        (sig_carol, "${xonly(carol)}")
+    ];
+}`;
+const script = Buffer.from(compile_program(source).bytes);
+
+// 3. Put the script in a taproot output. A taproot output can also be spent with
+//    its internal key. This one has no known private key (it comes from BIP-341),
+//    so the script is the only way to spend.
+const NO_KEY = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
+const leaf = { output: script, version: 0xc0 };
+const payment = bitcoin.payments.p2tr({
+  internalPubkey: Buffer.from(NO_KEY, "hex"),
+  scriptTree: leaf,
+  redeem: { output: script, redeemVersion: leaf.version },
+  network,
+});
+const controlBlock = payment.witness.at(-1);
+console.log("contract address  ", payment.address);
+
+await prepareWallet();
+const coin = await deposit(payment.address, 100_000);
+
+// 4. Alice and Carol sign.
+const tx = new bitcoin.Transaction();
+tx.version = 2;
+tx.addInput(Buffer.from(coin.txid, "hex").reverse(), coin.vout, 0xfffffffd);
+const to = bitcoin.address.toOutputScript(await rpc("getnewaddress"), network);
+tx.addOutput(to, coin.value - 500n);
+
+const sign = (key) => {
+  const digest = tx.hashForWitnessV1(
+    0,
+    [payment.output],
+    [coin.value],
+    bitcoin.Transaction.SIGHASH_DEFAULT,
+    bitcoin.crypto.taggedHash("TapLeaf", serializeLeaf(leaf)),
+  );
+  return Buffer.from(ecc.signSchnorr(digest, key.privateKey));
+};
+
+// 5. One witness item per key: a signature, or an empty item for whoever does not
+//    sign. The first declared item goes last, then the script and control block.
+const items = [sign(alice), Buffer.alloc(0), sign(carol)];
+tx.setWitness(0, [...items.reverse(), script, controlBlock]);
+console.log("Alice and Carol   ", await rpc("sendrawtransaction", tx.toHex()));
+await mine(1);
+
+function serializeLeaf({ output, version }) {
+  if (output.length > 252) throw new Error("use a varint length for long scripts");
+  return Buffer.concat([Buffer.from([version, output.length]), output]);
+}
+```
+
+Run it with `npm run taproot`.
+
+## Other languages
+
+Any Bitcoin library can spend a compiled contract. Give it the `hex` output as the witness script. For Rust, [the project's own tests](https://github.com/ChrisCho-H/bithoven/blob/main/tests/example_spends.rs) build and sign every example with the `bitcoin` crate, for legacy, SegWit and taproot.
+
+Before you use real money, read [limits and checklist](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist.md).
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/ -->
+
+# Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence
+
+Bitcoin has two kinds of timelock in scripts. One waits for a fixed date or block height. The other waits until the coins have reached a certain age.
+
+| | `after` | `older` |
+|---|---|---|
+| Opens | At a fixed block height or time | A number of blocks after the deposit confirms |
+| Opcode | `OP_CHECKLOCKTIMEVERIFY` (CLTV, [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki)) | `OP_CHECKSEQUENCEVERIFY` (CSV, [BIP-112](https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki)) |
+| Range | Height below 500,000,000, or Unix time up to 4,294,967,295 (year 2106) | 0 to 65,535 blocks, about 15 months |
+| Several deposits | All open together | Each has its own clock |
+| The spender sets | `nLockTime` to at least the number, and `nSequence` below `0xffffffff` | `nSequence` to the number, and version 2 |
+| Too early | `non-final` | `non-BIP68-final` |
+| Good for | [Dates](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md), [vesting](https://bithoven-lang.github.io/bithoven/docs/contracts/vesting.md), swap deadlines | [Inheritance](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md), [vaults](https://bithoven-lang.github.io/bithoven/docs/contracts/vault.md), refund windows |
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+// Alice can spend from 2030-01-01, but only coins that are at least a day old.
+(sig_alice: signature)
+{
+    after 1893456000;
+    older 144;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+## A timelock never closes a path
+
+This surprises most people. `after` and `older` say when a path **opens**. Nothing in Bitcoin Script says when one ends. So this is impossible:
+
+> Bob can claim the coins until 1 January.
+
+This is what you can write:
+
+> Bob can claim the coins at any time. From 1 January, Alice can take them too.
+
+After the date both can spend, and the first confirmed transaction wins. Bob should claim well before it. See [HTLC](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md) for the full contract.
+
+## How many blocks to wait
+
+A block comes every ten minutes on average.
+
+| `older` | About |
+|---|---|
+| 6 | 1 hour |
+| 144 | 1 day |
+| 1008 | 1 week |
+| 4320 | 30 days |
+| 12960 | 90 days |
+| 26280 | 6 months |
+| 52560 | 1 year |
+| 65535 | 15 months, the maximum |
+
+## Dates as Unix time
+
+| 1 January, 00:00 UTC | `after` |
+|---|---|
+| 2027 | 1798761600 |
+| 2028 | 1830297600 |
+| 2029 | 1861920000 |
+| 2030 | 1893456000 |
+| 2031 | 1924992000 |
+| 2035 | 2051222400 |
+| 2040 | 2208988800 |
+
+For any other date, in JavaScript: `Date.UTC(2030, 5, 15) / 1000` is 15 June 2030. Months count from 0.
+
+## Exactly when it opens
+
+| Contract | First block that can include the spend |
+|---|---|
+| `older N`, coins confirmed in block `H` | `H + N` |
+| `after N` with a height | `N + 1` |
+| `after N` with a time | The first block after the median time of the last 11 blocks passes `N`, about an hour later than the clock ([BIP-113](https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki)) |
+
+## Common mistakes
+
+- **A height and a time in the same path.** `nLockTime` is either one or the other, so a path with both can never be spent. Bithoven 0.1.0 does not warn you:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+// Do not use this: nobody can ever spend these coins.
+(sig_alice: signature)
+{
+    after 900000;
+    after 1893456000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+- **Setting `nLockTime` but leaving `nSequence` at `0xffffffff`.** That value turns `nLockTime` off. Use `0xfffffffd`, which also allows you to raise the fee.
+- **Transaction version 1 with `older`.** Relative timelocks work only from version 2 ([BIP-68](https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki)).
+- **Counting `older` from the wrong event.** It counts from the block that confirmed the deposit, not from when you created the contract, and not from when somebody asked for a withdrawal.
+- **Two `older` in one path.** They do not add up. The larger one decides.
+
+## Questions
+
+### Can I remove a timelock later?
+
+No. Only a path without one can spend earlier. If you may need an exit, write that path into the contract, for example [two keys at any time or one key later](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md).
+
+### Can `older` count time instead of blocks?
+
+Bitcoin allows relative locks in units of 512 seconds. Bithoven 0.1.0 supports only blocks.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/ -->
+
+# Bitcoin Script if/else: OP_IF and the witness stack
+
+`OP_IF` takes the top item of the stack. If it is true the script runs the first branch, otherwise the `OP_ELSE` branch. The person who spends provides that item, so they choose the path.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+// Path 1
+(refund: bool, sig_alice: signature)
+// Path 2
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        older 144;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        verify sha256(preimage) == "43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+compiles to:
+
+```script
+OP_IF
+    <144> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <alice's key> OP_CHECKSIG
+OP_ELSE
+    OP_SHA256 OP_TOALTSTACK <hash of preimage> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
+    <bob's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+## Which item goes where
+
+A declaration lists the items in the order the script uses them. The script takes items from the top of the stack, so the first one must be on top. The witness lists the stack from the bottom up, so the first declared item goes **last**, just before the script.
+
+For Bob's path:
+
+```text
+declared     (refund, preimage, sig_bob)
+
+stack        refund      <- top, used first
+             preimage
+             sig_bob     <- bottom, used last
+
+witness      [ sig_bob, preimage, refund, script ]
+```
+
+In JavaScript:
+
+```js
+const TRUE = Buffer.from([1]);
+const FALSE = Buffer.alloc(0);
+
+const bobsItems = [FALSE, secret, bobSignature]; // as declared
+tx.setWitness(0, [...bobsItems.reverse(), script]);
+```
+
+Each path gives only its own items. Alice's refund has two, Bob's claim has three.
+
+## True and false
+
+`true` must be exactly the byte `01`, and `false` must be an empty item. A byte `00` or a number like `02` is refused with `OP_IF/NOTIF argument must be minimal`. If you see that message, check the order first: another item is probably where the flag should be.
+
+## Two ways to branch
+
+**On a flag.** The spender says which path they want, as above. It costs one item of one byte or none.
+
+**On a signature.** The script tries a signature and takes the other path if there is none:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(sig_owner: signature)
+(sig_owner: signature, sig_recovery: signature)
+{
+    if checksig(sig_owner, "03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982") {
+        return true;
+    } else {
+        older 52560;
+        return checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+    }
+}
+```
+
+The owner's spend needs one signature and no flag. For the recovery path, `sig_owner` must be an **empty item**. A wrong signature does not take you to the `else` branch: nodes refuse the transaction.
+
+## More than two paths
+
+There is no `else if`. Put the second `if` inside the `else` block and write one declaration for each `return`, in the same order:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(first: bool, sig_a: signature)
+(first: bool, second: bool, sig_b: signature)
+(first: bool, second: bool, sig_c: signature)
+{
+    if first {
+        return checksig(sig_a, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        if second {
+            older 144;
+            return checksig(sig_b, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+        } else {
+            older 1008;
+            return checksig(sig_c, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d");
+        }
+    }
+}
+```
+
+## What both paths need
+
+Check it once, before the `if`, and put it first in every declaration. This saves a copy of the key in the script:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(sig_user: signature, with_service: bool, sig_service: signature)
+(sig_user: signature, with_service: bool)
+{
+    verify checksig(sig_user, "03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32");
+    if with_service {
+        return checksig(sig_service, "027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56a");
+    } else {
+        older 12960;
+        return true;
+    }
+}
+```
+
+## Taproot: a branch can be its own script
+
+With taproot you can also put each path into its own script and build a tree. Only the script that is used appears on the blockchain, which is cheaper and more private. Bithoven compiles one script at a time, so compile each path as its own contract and pass all of them to your library as the script tree.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/ -->
+
+# non-BIP68-final, non-final and other Bitcoin script errors
+
+When a node refuses your transaction, the message says which rule failed, but not what to change. This page does. We made each mistake on purpose and copied the answer of Bitcoin Core 32.1.
+
+Test a transaction without sending it:
+
+```bash
+bitcoin-cli testmempoolaccept '["<transaction hex>"]'
+```
+
+## Quick lookup
+
+| Message | Usual cause | Fix |
+|---|---|---|
+| `non-BIP68-final` | The coins are too young for a relative timelock | Wait. The transaction is fine |
+| `non-final` | `nLockTime` is in the future | Wait. The transaction is fine |
+| `Locktime requirement not satisfied` | The transaction does not say it waited | [Set `nSequence`, `nLockTime` and the version](#locktime-requirement-not-satisfied) |
+| `OP_IF/NOTIF argument must be minimal` | Witness items in the wrong order, or a flag that is not `01` or empty | [Check the order](#op-if-notif-argument-must-be-minimal) |
+| `Script failed an OP_EQUALVERIFY operation` | The secret does not match the hash | [Check how it was hashed](#script-failed-an-op-equalverify-operation) |
+| `Signature must be zero for failed CHECK(MULTI)SIG operation` | A signature that does not match its key | [Check what you signed](#signature-must-be-zero-for-failed-check-multi-sig-operation) |
+| `Script evaluated without error but finished with a false/empty top stack element` | An empty signature at the end, or a wrong number of signatures in a taproot multisig | Give exactly the signatures the path needs |
+| `Operation not valid with the current stack size` | Too few items. In a SegWit multisig, the extra empty item is missing | Add it directly before the signatures of that multisig |
+| `Dummy CHECKMULTISIG argument must be zero` | The extra item is not empty or not in its place, or there are too many signatures | One empty item ([BIP-147](https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki)), then exactly as many signatures as required |
+| `Stack size must be exactly one after execution` | Too many items | Remove what this path does not declare |
+| `Pubkey count negative or limit exceeded` | More than 20 keys in one SegWit multisig | None. That multisig can never be satisfied |
+| `Operation limit exceeded` | More than 201 opcodes in a SegWit or legacy script | None. That script can never be spent |
+| `bad-witness-nonstandard` | A witness item above 80 bytes, such as a long secret, or a SegWit script above 3,600 bytes | Use 32-byte secrets and a shorter script. Nodes do not relay such a transaction, but a miner can include it |
+| `Witness program hash mismatch` | The script in the witness is not the one behind the address | [Use the exact script you funded](#witness-program-hash-mismatch) |
+| `Invalid Schnorr signature` | Taproot: wrong key, wrong message, or a missing empty item | [Check what you signed](#signature-must-be-zero-for-failed-check-multi-sig-operation) |
+
+Before a script error, recent versions of Bitcoin Core write `mempool-script-verify-flag-failed`. Older ones write `mandatory-script-verify-flag-failed` or `non-mandatory-script-verify-flag`. The text in parentheses is the one in the table.
+
+## Locktime requirement not satisfied
+
+The script asks for a timelock and the transaction does not carry it. This is about the transaction's fields, not about waiting.
+
+For `older` (`OP_CHECKSEQUENCEVERIFY`), check that:
+
+- the transaction version is 2,
+- the input's `nSequence` is the number in the contract. Many libraries set `0xffffffff` or `0xfffffffd` unless you say otherwise.
+
+For `after` (`OP_CHECKLOCKTIMEVERIFY`), check that:
+
+- `nLockTime` is at least the number in the contract,
+- `nLockTime` is the same kind: a block height for a height, a Unix time for a time,
+- `nSequence` is below `0xffffffff`.
+
+If the script has a height and a time in the same path, nothing satisfies it. See [timelocks](https://bithoven-lang.github.io/bithoven/docs/guides/timelocks.md#common-mistakes).
+
+Once the fields are right and it is still too early, the message changes to `non-BIP68-final` or `non-final`. That is progress.
+
+## OP_IF/NOTIF argument must be minimal
+
+`OP_IF` accepts only an empty item or the byte `01`. The usual reason for this error is that the witness is in declared order instead of reversed, so a signature or a secret sits where the flag should be. [Witness order](https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness.md#which-item-goes-where) shows the right one.
+
+If the order is right, look at the flag itself: `00` is not false, and `02` is not true.
+
+## Script failed an OP_EQUALVERIFY operation
+
+In a hash lock, the secret you gave does not hash to the value in the script. Check that:
+
+- you gave the secret itself, not its hash,
+- you hashed the 32 bytes and not the 64 characters of their hex text,
+- you used the same number of hashes as the contract,
+- the hash in the contract has no `0x` in front of it. If it has, no secret can ever match, and this path can never be spent.
+
+## Signature must be zero for failed CHECK(MULTI)SIG operation
+
+A signature was given and is wrong. In taproot the message is `Invalid Schnorr signature`. Check that:
+
+- the private key belongs to the public key in the script,
+- you signed the right amount. SegWit and taproot signatures cover the value of the coin,
+- you signed with the witness script (SegWit) or the script's leaf hash (taproot),
+- you did not change the transaction after signing it,
+- the signatures of a multisig are in the right order: in the witness, the last declared signer comes first,
+- the key that does not sign gets nothing in SegWit, and an empty item in taproot.
+
+## Witness program hash mismatch
+
+The address is the hash of one exact script. A different key, a different number or another compiler version can change it. Store the compiled hex together with the address when you create a contract.
+
+## Errors that are not about your script
+
+| Message | Meaning |
+|---|---|
+| `missing-inputs`, `bad-txns-inputs-missingorspent` | The coin is already spent, or the node does not know it |
+| `min relay fee not met` | The fee is too low |
+| `dust` | An output is too small |
+| `bad-txns-in-belowout` | You send more than you have |
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/ -->
+
+# Bithoven compiler errors and how to fix them
+
+The compiler names the line, the column and the kind of error. This page has a small contract for each kind, the message it gives and what to do.
+
+## NoSigRequired
+
+Some path can be spent without a signature, so other people could take the coins.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(early: bool, sig_alice: signature)
+(early: bool)
+{
+    if early {
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        older 1000;
+        return true;
+    }
+}
+```
+
+```text
+Error at line 10:9: NoSigRequired("No signature check gates path [if@line6=false]: the return at line 10:9 can succeed without any signature.")
+```
+
+**Fix:** add a `checksig` to the path that the message names. Here, `[if@line6=false]` is the `else` branch.
+
+If the message says `too complex to verify`, the cause is different: the path has more than 20 checks besides its signatures. Use fewer.
+
+## UselessSig
+
+A signature is checked, but the spend can succeed without a valid one.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature)
+{
+    return !checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:5: UselessSig("A checksig is present on the top-level path but it does not gate the spend: the return at line 5:5 can succeed without a valid signature.")
+```
+
+**Fix:** use `verify checksig(...)` or `return checksig(...)`. Do not negate it with `!`, and use `||` only between two signature checks.
+
+## DeclarationPathMismatch
+
+The number of declarations is not the number of paths, or the declarations disagree about the items before a branch.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(refund: bool, sig: signature)
+{
+    if refund {
+        older 144;
+        return checksig(sig, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        return checksig(sig, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+```text
+Error at line 3:16: DeclarationPathMismatch("contract has 2 terminating spending paths but 1 stack declaration(s) were provided; each path needs exactly one declaration.")
+```
+
+**Fix:** write one declaration per `return`, in the same order, even if two are identical.
+
+## InvalidConsumptionOrder
+
+An item is used before one that is declared earlier. The script takes items from the top of the stack, so the declaration must follow the code.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature, preimage: string)
+{
+    verify sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:19: InvalidConsumptionOrder("Invalid Variable Consumption Order: 1th \"preimage\" is used despite of preceding unused variable.")
+```
+
+**Fix:** declare `(preimage: string, sig_alice: signature)`.
+
+## UnusedVariable
+
+A declared item is never used on its path. It would stay on the stack and make the spend invalid.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature, amount: number)
+{
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 3:24: UnusedVariable("Variable unused: Identifier(\"amount\").")
+```
+
+**Fix:** remove it from this declaration. Each path lists only what it uses.
+
+## VariableConsumed
+
+An item is used twice. Using an item removes it from the stack.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(preimage: string, sig_alice: signature)
+{
+    verify len(preimage) == 32;
+    verify sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 6:19: VariableConsumed("Consumed variable: \"preimage\".")
+```
+
+**Fix:** use each item once. Checking the length and the hash of the same secret is not possible in version 0.1.0. See [atomic swap](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md#what-can-go-wrong) for how to stay safe without it.
+
+## NoReturn
+
+A path ends without a `return`. Often an `if` has no `else`.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(refund: bool, sig: signature)
+{
+    if refund {
+        older 144;
+        return checksig(sig, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    }
+}
+```
+
+```text
+Error at line 5:5: NoReturn("Every execution path must terminate in a return, so an if in terminal position requires an else.")
+```
+
+**Fix:** give every `if` an `else`, and end every path with `return`.
+
+## UnreachableCode
+
+There is a statement after an `if`/`else` or after a `return`.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(fast: bool, sig: signature)
+(fast: bool, sig: signature)
+{
+    if fast {
+        older 144;
+    } else {
+        older 1008;
+    }
+    return checksig(sig, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 11:5: UnreachableCode("No statement after if/else block but: ExpressionStatement(Location { start: 198, end: 288, line: 11, column: 5 }, CheckSigExpression { loc: Location { start: 205, end: 288, line: 11, column: 12 }, operand: SingleSigFactor { loc: Location { start: 213, end: 288, line: 11, column: 20 }, sig: Variable(Location { start: 214, end: 217, line: 11, column: 21 }, Identifier(\"sig\")), pubkey: StringLiteral(Location { start: 219, end: 287, line: 11, column: 26 }, \"03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84\") }, op: CheckSig }).")
+```
+
+**Fix:** move what both paths need before the `if`, or repeat it inside both branches.
+
+## DeadPath
+
+No path can succeed. Coins sent to this contract would be lost.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature)
+{
+    verify 1 == 2;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 6:5: DeadPath("No execution path in this contract can succeed: every path has unsatisfiable conditions, so any funds sent to this output would be permanently unspendable.")
+```
+
+**Fix:** remove the contradiction. The compiler does not find every one: a [height and a time in the same path](https://bithoven-lang.github.io/bithoven/docs/guides/timelocks.md#common-mistakes) also makes coins unspendable, without this error.
+
+## MalformedPubkey
+
+A key has the wrong format for the target.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+(sig_alice: signature)
+{
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:32: MalformedPubkey("target taproot requires a 32-byte x-only public key, but the key literal \"03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84\" is invalid: got 33 bytes.")
+```
+
+**Fix:** use 33 bytes starting with `02` or `03` for `segwit` and `legacy`, and 32 bytes for `taproot`. To turn the first into the second, remove the first two hex digits. Do not write `0x`.
+
+## TypeMismatch
+
+A value has the wrong type, for example a key that comes from the witness. The key must be fixed in the contract, or the spender could choose their own.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig: signature, key: string)
+{
+    return checksig(sig, key);
+}
+```
+
+```text
+Error at line 5:26: TypeMismatch("Public Key must be from string literal but: Variable(Location { start: 119, end: 122, line: 5, column: 26 }, Identifier(\"key\")).")
+```
+
+**Fix:** write the key as a literal.
+
+## InvalidOperation
+
+An operator does not fit its values, or a multisig asks for more signatures than it has keys.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(fast: bool, sig_alice: signature)
+{
+    verify fast == 1;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:12: InvalidOperation("Compare type must be same but: Variable(Location { start: 110, end: 114, line: 5, column: 12 }, Identifier(\"fast\")) to NumberLiteral(Location { start: 118, end: 119, line: 5, column: 20 }, 1).")
+```
+
+**Fix:** compare values of the same type. A `bool` needs no comparison: write `verify fast;`.
+
+## IntegerOverflow
+
+A number or a timelock is out of range, or a string in the source is longer than 520 bytes.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature)
+{
+    older 100000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:5: IntegerOverflow("Relative locktime (older) cannot exceed 65,535 blocks due to BIP 68 limits but got: 100000.")
+```
+
+**Fix:** `older` goes up to 65,535 blocks. For longer waits use `after` with a height or a date.
+
+## UndefinedVariable
+
+A name is not in this path's declaration.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature)
+{
+    return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+}
+```
+
+```text
+Error at line 5:21: UndefinedVariable("Undefined variable: \"sig_bob\".")
+```
+
+**Fix:** correct the spelling or add the item. If a contract has several paths, check that the declarations are in the order of the `return`s.
+
+## DuplicateVariable
+
+The same name appears twice in one declaration.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig: signature, sig: signature)
+{
+    return checksig(sig, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 3:18: DuplicateVariable("The name of argument cannot be duplicate: \"sig\" already exists.")
+```
+
+**Fix:** give each item its own name. The same name may appear in different declarations.
+
+## ParseError
+
+The text is not valid Bithoven. The message points to where reading stopped, and often quotes the whole statement.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+(sig_alice: signature)
+{
+    older(144);
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 5:10: ParseError("Invalid Statement: \"older(144);\"")
+```
+
+**Fix:** write `older 144;`. Other common causes:
+
+- `else if`. Put the second `if` inside the `else` block.
+- A missing semicolon, a trailing comma, or single quotes around text.
+- The two `pragma` lines missing or in the wrong order. The version comes first.
+- `*` or `/`. Bitcoin Script has no multiplication or division.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/ -->
+
+# Bitcoin Script cheat sheet: from code to opcodes
+
+The left column is Bithoven. The right column is the Bitcoin Script it compiles to, produced by the compiler when this page was built.
+
+| You write | It compiles to |
+|---|---|
+| `older 144;` | `<144> OP_CHECKSEQUENCEVERIFY OP_DROP` |
+| `after 1050000;` | `<1050000> OP_CHECKLOCKTIMEVERIFY OP_DROP` |
+| `checksig(sig, "<key>")` | `<key> OP_CHECKSIG` |
+| `verify checksig(sig_a, "<key>");` | `<key> OP_CHECKSIGVERIFY` |
+| `checksig[2, (sig_a, "<A>"), (sig_b, "<B>")]` (segwit, legacy) | `OP_2 <B> <A> OP_2 OP_CHECKMULTISIGVERIFY` |
+| `checksig[2, (sig_a, "<A>"), (sig_b, "<B>")]` (taproot) | `<A> OP_CHECKSIG <B> OP_CHECKSIGADD OP_2 OP_NUMEQUALVERIFY` |
+| `verify sha256(s) == "<hash>";` | `OP_SHA256 OP_TOALTSTACK <hash> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY` |
+| `verify sha256(sha256(s)) == "<hash>";` | `OP_HASH256 OP_TOALTSTACK <hash> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY` |
+| `verify ripemd160(sha256(s)) == "<hash>";` | `OP_HASH160 OP_TOALTSTACK <hash> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY` |
+| `verify len(s) == 32;` | `OP_SIZE OP_SWAP OP_DROP OP_TOALTSTACK <32> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY` |
+| `verify a + b == 7;` | `OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_ADD OP_TOALTSTACK OP_7 OP_FROMALTSTACK OP_SWAP OP_NUMEQUALVERIFY` |
+| `verify a > 3;` | `OP_TOALTSTACK OP_3 OP_FROMALTSTACK OP_SWAP OP_GREATERTHAN OP_VERIFY` |
+| `verify max(a, b) <= 9;` | `OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_MAX OP_TOALTSTACK OP_9 OP_FROMALTSTACK OP_SWAP OP_LESSTHANOREQUAL OP_VERIFY` |
+| `verify a && b;` | `OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_BOOLAND OP_VERIFY` |
+| `verify !a;` | `OP_NOT OP_VERIFY` |
+
+`return` leaves the result on the stack, so a path usually ends with `OP_CHECKSIG`, `OP_CHECKMULTISIG` or, for a taproot multisig, `OP_NUMEQUAL`. `verify` adds the `VERIFY` form, which stops the script if the check fails.
+
+## How to read a compiled script
+
+Bitcoin Script has no variables. Everything happens on a stack: data is pushed on top, and each opcode takes its inputs from the top.
+
+| You see | It means |
+|---|---|
+| `OP_PUSHBYTES_33 03be2e...` | Push the next 33 bytes, here a public key |
+| `OP_PUSHNUM_2` | Push the number 2. Also written `OP_2` |
+| `OP_0` | Push an empty item. It counts as zero and as false |
+| `OP_CSV`, `OP_CLTV` | Short for `OP_CHECKSEQUENCEVERIFY` and `OP_CHECKLOCKTIMEVERIFY` |
+| `OP_PUSHBYTES_2 e803` | The number 1000. Numbers are stored with the lowest byte first: `e8 03` is `0x03e8` |
+| `OP_DROP` | Remove the top item. The two timelock opcodes leave their number behind |
+| `OP_TOALTSTACK ... OP_FROMALTSTACK OP_SWAP` | How Bithoven puts the two sides of an operator in the right order |
+
+## Limits
+
+| | Legacy (P2SH) | SegWit (P2WSH) | Taproot |
+|---|---|---|---|
+| Script size | 520 bytes | 10,000 bytes, 3,600 for nodes to relay it | No fixed limit |
+| Opcodes per script | 201 | 201 | No fixed limit |
+| Keys in one multisig | 15 | 20 | 999 |
+| Public key | 33 bytes | 33 bytes | 32 bytes |
+| Multisig opcode | `OP_CHECKMULTISIG` | `OP_CHECKMULTISIG` | `OP_CHECKSIGADD` |
+| Item in the witness | 520 bytes | 520 bytes, 80 for nodes to relay it | 520 bytes, 80 for nodes to relay it |
+
+Bithoven 0.1.0 checks the keys and the strings in your source, but not the size of the script, the number of opcodes or the number of keys. A script above those limits compiles but can never be spent. One above a relay limit needs a miner who includes it. Every contract on this site is within them.
+
+## What Bitcoin Script cannot do
+
+- Loops, multiplication, division, or numbers above 2,147,483,647 as inputs.
+- See where the coins go, how many there are, or anything outside the transaction being signed.
+- Remember something from one transaction to the next.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/ -->
+
+# Bithoven vs Miniscript vs writing Bitcoin Script by hand
+
+**Use Miniscript** if ordinary wallets have to hold and sign the contract. Bitcoin Core and several hardware wallets understand it.
+
+**Use Bithoven** if you want to read and review a contract as code, you write your own signing software anyway, or you are learning how Bitcoin contracts work.
+
+**Write Bitcoin Script by hand** if you must match an existing script byte for byte, such as Lightning's.
+
+All three produce ordinary Bitcoin Script. The network cannot tell which one you used.
+
+## The same contract three times
+
+Bob claims with a secret, or Alice gets a refund after 1,000 blocks.
+
+Miniscript policy:
+
+```text
+or(
+  and(pk(Bob), sha256(H)),
+  and(pk(Alice), older(1000))
+)
+```
+
+Bithoven:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(refund: bool, sig_alice: signature)
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        older 1000;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        verify sha256(preimage) == "43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+Bitcoin Script, in the shape of [BIP-199](https://github.com/bitcoin/bips/blob/master/bip-0199.mediawiki) but with plain keys instead of key hashes:
+
+```script
+OP_IF
+    OP_SHA256 <H> OP_EQUALVERIFY
+    <Bob's key>
+OP_ELSE
+    <1000> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <Alice's key>
+OP_ENDIF
+OP_CHECKSIG
+```
+
+## Side by side
+
+| | Miniscript | Bithoven 0.1.0 | Script by hand |
+|---|---|---|---|
+| Style | A formula of conditions | Statements with `if` and `else` | Stack operations |
+| Wallets can sign it | Yes: Bitcoin Core, several hardware wallets | Only contracts that check nothing but signatures | No |
+| Finds the witness for you | Yes | No. The declaration tells you what to give | No |
+| Every path needs a signature | Checked by its libraries | Checked by the compiler | Not checked |
+| Height and time locks in one path | Refused by its libraries | Not checked | Not checked |
+| Secrets must have 32 bytes | Always | Cannot be required | If you write the check |
+| Arithmetic and comparisons | No | Yes, on numbers the spender gives | Yes |
+| You control the exact script | Partly. The policy compiler picks | Yes, it follows your code | Fully |
+| Age | In use for years | In beta, no independent audit | |
+
+## Script size
+
+Bytes of the witness script for the same rules, from the policy compiler of `rust-miniscript` 13.1 and from Bithoven 0.1.0:
+
+| Contract | Miniscript | Bithoven |
+|---|---|---|
+| [2-of-3 multisig](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) | 105 | 105 |
+| [HTLC](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md), refund after 1,000 blocks | 116 | 116 |
+| [Vault step](https://bithoven-lang.github.io/bithoven/docs/contracts/vault.md), 144 blocks | 77 | 78 |
+| [Recovery key](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md) after a year | 68 | 80 |
+| [3-of-3 that becomes 2-of-3](https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig.md) | 122 | 218 |
+
+They are close for simple contracts. In the last one Miniscript is much smaller, because it can count a timelock as if it were a signature and does not repeat the keys. For the recovery key, Miniscript stores only the hash of the second key and adds the key when it is used.
+
+## Can a wallet import a Bithoven contract?
+
+If it only checks signatures, yes. Among the [example contracts](https://bithoven-lang.github.io/bithoven/docs/contracts.md), the single signature and the plain multisigs are also valid Miniscript. [2-of-3 multisig](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md#use-it-with-a-wallet) shows the descriptors.
+
+Contracts with a timelock or a hash lock are not. Bithoven drops the number after a timelock, while Miniscript uses it, so the bytes differ. For those you need your own code to spend, as in [this example](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md).
+
+## Which one is safer?
+
+Miniscript has been used and reviewed for years, and wallets do the signing. If your contract fits in it and holds real money, that is a strong reason to use it.
+
+Bithoven has a formal specification, tests against Bitcoin Core's consensus code, and a source that people can review line by line. It is also young. [Its limits](https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist.md) are listed openly.
+
+You can use both: write the contract in Bithoven to discuss it, and compare its behaviour with the Miniscript version in tests.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/ -->
+
+# Before you use real bitcoin: limits and checklist
+
+A mistake in a Bitcoin contract cannot be fixed after the coins arrive. Bithoven is in beta and has not been independently audited. Go through this list before you send money.
+
+## Checklist
+
+1. **Replace every key and hash.** The ones in the examples are public.
+2. **Check the hashes.** 64 hex digits for SHA-256, 40 for HASH160, no `0x`.
+3. **Check the timelocks.** `older` counts blocks since the deposit. `after` is a height below 500,000,000 or a time in seconds. Never put a height and a time in the same path.
+4. **Ask who can spend after each timelock.** Every earlier path is still open then.
+5. **Taproot: check the internal key.** Whoever holds its private key can spend without the contract. If only the contract may decide, use [the key that has no known private key](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md#taproot).
+6. **Read the compiled script.** The [cheat sheet](https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet.md) explains each part.
+7. **Spend every path on regtest.** [This program](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md) is a start. Then try what must fail: one block early, the wrong key, no secret.
+8. **Save the script** and the source with the address, in more than one place. Without the script nobody can spend, not even with all keys. For taproot, save the internal public key too.
+9. **Send a small amount first,** and spend it.
+10. **Let someone else read the contract.** The source is short on purpose.
+11. **Plan the fees.** Spending a contract costs more than a normal payment, and a path with a deadline may need a higher fee on a busy day.
+
+## What the compiler checks
+
+- Every path that can succeed needs at least one valid signature.
+- Every declared item is used once, in the right order for the stack.
+- Every path ends with a `return`, and nothing comes after it.
+- Types match, and keys are valid for the target.
+- Numbers, strings and timelocks are in range.
+- The contract is not plainly impossible to spend, for example because of `verify false;` in every path.
+
+## What it does not check
+
+- **A height and a time in one path.** `after 900000; after 1893456000;` compiles, and that path can never be spent.
+- **The value of a hash.** `"0x..."`, a missing digit or the hash of the wrong thing compiles, and that path can never be spent. If it is the only path, the coins are lost.
+- **The number of keys.** At most 20 in one SegWit multisig and 15 in a legacy one. With more, the contract compiles, and the multisig can never be satisfied.
+- **The length of a secret.** Any matching secret up to 520 bytes is valid, but nodes do not relay one above 80 in SegWit and taproot. Bithoven 0.1.0 cannot require 32 bytes. See [atomic swap](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md#what-can-go-wrong).
+- **The size of the script.** At most 3,600 bytes for SegWit and 520 for legacy, both with at most 201 opcodes.
+- **The version in `pragma bithoven version`.** It is a note for readers and is not enforced.
+- **Whether the rules are what you meant.** A contract can be valid and still pay the wrong person.
+
+## What is missing in 0.1.0
+
+- Relative timelocks in units of time. `older` counts only blocks.
+- More than one taproot script at a time. Compile each one and build the tree with your library.
+- Help with signing. The compiler gives you the script, and your code builds the transaction.
+- Conditions on amounts or destinations. Bitcoin Script itself cannot check them.
+
+## Report a problem
+
+Open an issue at [github.com/ChrisCho-H/bithoven](https://github.com/ChrisCho-H/bithoven/issues) with the source and the compiler version. If it could put coins at risk, do not include keys that hold money.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/ -->
+
+# Write Bitcoin contracts with an AI assistant
+
+General AI models have seen little Bithoven. Give them the language reference and a way to compile, so that they can correct their own mistakes. Then check the result yourself.
+
+## Coding agents: install the skill
+
+For Claude Code, Codex, Cursor, GitHub Copilot and other agents that support skills:
+
+```bash
+npx skills add ChrisCho-H/bithoven
+```
+
+The skill holds the [language reference](https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md) and a script that compiles a contract and prints the error. The agent loads it when you ask for a Bitcoin contract.
+
+Without the installer, copy the folder [`skills/bithoven`](https://github.com/ChrisCho-H/bithoven/tree/main/skills/bithoven) into your agent's skills folder. For Claude Code that is `.claude/skills/` in your project.
+
+## Chat assistants: paste this
+
+For an assistant that can open links:
+
+```text
+Read https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md first.
+
+Then write a Bithoven contract with these rules:
+- <who can spend, and with what>
+- <who else can spend, and after how long>
+
+Use target segwit. Give me the contract, the witness for each path in order, and
+what nSequence, nLockTime or transaction version each path needs. List anything
+that Bitcoin Script cannot enforce. Do not guess syntax that is not in the
+reference.
+```
+
+If the assistant cannot open links, open [the reference as Markdown](https://bithoven-lang.github.io/bithoven/docs/guides/language-reference.md) and paste its text before the request.
+
+## Check the result
+
+1. **Compile it** in the [web IDE](https://bithoven-lang.github.io/bithoven/ide/) or with `npm install bithoven`. If there is an error, paste the message back. It names the line and the rule.
+2. **Compare it with a tested contract.** Changing one from [the library](https://bithoven-lang.github.io/bithoven/docs/contracts.md) is safer than starting from nothing.
+3. **Look for what the compiler cannot see:**
+   - Is any hash written with `0x`, or not exactly 64 hex digits long (40 for `ripemd160`)?
+   - Does a path have both a height and a time?
+   - Does the text claim that a path "expires"? Bitcoin cannot do that.
+   - Does it claim to check amounts or destinations? Bitcoin Script cannot.
+   - For taproot, who holds the internal key? They can spend without the contract.
+   - Are the keys yours? An assistant may invent keys, and coins sent to an invented key are lost.
+4. **Spend every path on regtest** with [this program](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md) before you use real money.
+
+Never give an assistant a private key that holds money.
+
+## For tools and crawlers
+
+| File | Content |
+|---|---|
+| [llms.txt](https://bithoven-lang.github.io/bithoven/docs/llms.txt) | An index of all pages with a line about each |
+| [llms-full.txt](https://bithoven-lang.github.io/bithoven/docs/llms-full.txt) | All pages in one Markdown file |
+| `<page address>.md` | Any page as Markdown, for example [contracts/htlc.md](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md) |
+| [examples.json](https://github.com/ChrisCho-H/bithoven/blob/main/example/examples.json) | Every example with its spending paths and witness, for programs |
+
+The contracts and this documentation are under the MIT licence.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/ -->
+
+# Bitcoin smart contract examples
+
+Complete contracts to copy, change and learn from. Each page shows the source, the script it compiles to, who can spend and exactly what goes in the witness.
+
+The project's [tests](https://github.com/ChrisCho-H/bithoven/blob/main/tests/example_spends.rs) spend every path on these pages with Bitcoin Core's consensus code. They also try spends that must fail: one block too early, a missing signature, the wrong key, the wrong secret.
+
+The keys and secrets in the examples are public, so anyone could take coins sent to them. Replace them first: [how to use your own keys](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md#use-your-own-keys).
+
+## Basics
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [Single signature](https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature.md) | One key controls the coins. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=singlesig) |
+| [Hash lock](https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock.md) | Alice spends by revealing a secret and signing. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=hashlock) |
+| [Lock until a block height](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md) | Nobody can spend before block 1,050,000. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=timelock) |
+| [Lock until a date](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md) | Nobody can spend before 1 January 2030. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=timelock_date) |
+
+## Swaps and payment channels
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [HTLC (hash time-locked contract)](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md) | Bob claims with a secret, or Alice is refunded after 1,000 blocks. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=htlc) |
+| [Atomic swap](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md) | Swap BTC for coins on another chain without trusting the other side. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=atomic_swap) |
+| [Submarine swap](https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap.md) | Pay a Lightning invoice with on-chain bitcoin. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=submarine_swap) |
+| [One-way payment channel](https://bithoven-lang.github.io/bithoven/docs/contracts/payment-channel.md) | Pay many times off-chain, settle once, or get a refund after a deadline. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=payment_channel) |
+| [Lightning delayed output (to_local)](https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local.md) | A node's own balance after it closes a channel alone. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=lightning_to_local) |
+
+## Multisig
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [2-of-3 multisig (SegWit)](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) | Any two of three keys can spend. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3) |
+| [2-of-3 multisig (taproot)](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) | Any two of three keys can spend, using OP_CHECKSIGADD. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_taproot) |
+| [2-of-3 multisig (legacy P2SH)](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) | The same 2-of-3 for an old-style address. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_legacy) |
+| [2-of-2 multisig (taproot)](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) | Alice and Bob must both sign. | beginner | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig) |
+| [Multisig that relaxes over time](https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig.md) | Three of three keys at first, any two after 90 days. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=decaying_multisig) |
+| [Shared fund with two thresholds](https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury.md) | Two of three keys after a day, or all three at once. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_voting) |
+
+## Wallets and inheritance
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [Recovery key (dead man's switch)](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md) | The owner any time, or a recovery key after a year without a move. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=recovery_wallet) |
+| [Inheritance in three stages](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md) | Owner, then heir with a secret, then lawyer and auditor. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=inheritance) |
+| [Taproot wallet with a recovery path](https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance.md) | Everyday spends look like normal payments; recovery waits a year. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=taproot_recovery) |
+| [Two-factor wallet](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md) | You and a co-signer, or you alone after 90 days. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=two_factor_wallet) |
+| [Vault (unvaulting step)](https://bithoven-lang.github.io/bithoven/docs/contracts/vault.md) | The hot key waits a day; the cold key can step in meanwhile. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=vault) |
+
+## Escrow and business
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [2-of-3 escrow with a timeout](https://bithoven-lang.github.io/bithoven/docs/contracts/escrow.md) | Any two of buyer, seller and arbiter, or the buyer alone after 90 days. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=escrow_timeout) |
+| [Escrow with an arbiter](https://bithoven-lang.github.io/bithoven/docs/contracts/escrow.md) | Release at any time, arbiter refund after 30 days. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=escrow) |
+| [Vesting with clawback](https://bithoven-lang.github.io/bithoven/docs/contracts/vesting.md) | The employee from a date, or the company with a trustee at any time. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=vesting) |
+| [Business partners with a backup](https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury.md) | Both partners, or one partner with their lawyer from a date. | intermediate | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=partnership) |
+| [Company treasury in three tiers](https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury.md) | Nested if/else: two officers, then one with a recovery key, then the recovery key. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=nestedif) |
+
+## Oracles
+
+| Contract | What it does | Level | Try it |
+|---|---|---|---|
+| [Bet settled by an oracle](https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet.md) | The winner claims with a secret the oracle reveals. | advanced | [Open in IDE](https://bithoven-lang.github.io/bithoven/ide/?example=prediction_market) |
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/ -->
+
+# "Hello world" in Bitcoin Script: one signature
+
+One key controls the coins. This is the smallest contract that compiles, and a good first one to try.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Single signature
+ *
+ * One key controls the coins. This is the smallest complete contract. For a
+ * plain single-key wallet, use an ordinary address instead: any wallet can
+ * spend from it, and the key is all you need to back up.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_alice: signature)
+{
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=singlesig) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/singlesig.bithoven)
+
+## Line by line
+
+- `pragma bithoven version` and `pragma bithoven target` say which language version you use and which kind of address you want. `segwit` gives a P2WSH address.
+- `(sig_alice: signature)` declares what the spender must provide: one signature.
+- `return checksig(...)` decides the result. The spend is valid if the signature matches the key.
+
+The public key is part of the contract. The signature is not: whoever spends the coins supplies it.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Spend | Alice, at any time | nothing special | `sig_alice`, script | 110 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 35 bytes):
+
+```script
+<alice's key> OP_CHECKSIG
+```
+
+Hex:
+
+```text
+2103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac
+```
+
+## When to use it
+
+Use it to learn, not as a wallet. A normal address does the same job, any wallet can spend it, and the key is all you need to back up. With a contract you must also keep the script, because the address is only its hash.
+
+Next, add a condition: a [secret](https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock.md), a [date](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md) or a [second key](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md).
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/ -->
+
+# Bitcoin hash lock script example
+
+A hash lock releases coins to whoever reveals the secret behind a hash. In a safe contract that person must also sign.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Hash lock
+ *
+ * Alice can spend only by revealing a secret that matches the hash. The
+ * signature is needed too: once the secret appears in a transaction, everyone
+ * can read it, but only Alice can sign.
+ *
+ * If the secret is lost, the coins are lost. htlc.bithoven adds a refund.
+ *
+ * Demo key and hash: the private key and the secret are public, so anyone
+ * could take coins sent here. Replace both (see example/README.md).
+ */
+
+(preimage: string, sig_alice: signature)
+{
+    verify sha256(sha256(preimage)) == "cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb";
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=hashlock) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/hashlock.bithoven)
+
+## Why the signature is needed
+
+The secret becomes public as soon as the spending transaction is broadcast. Without a signature, anyone who sees it could copy the secret into their own transaction and take the coins. Bithoven refuses to compile that:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(preimage: string)
+{
+    return sha256(preimage) == "b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b";
+}
+```
+
+```text
+Error at line 6:5: NoSigRequired("No signature check gates the top-level path: the return at line 6:5 can succeed without any signature.")
+```
+
+## How to create the hash
+
+Use 32 random bytes, and hash the bytes, not their hex text.
+
+```js
+import { createHash, randomBytes } from "node:crypto";
+
+const sha256 = (data) => createHash("sha256").update(data).digest();
+const secret = randomBytes(32);
+console.log("secret (keep private):", secret.toString("hex"));
+console.log("hash for the contract:", sha256(sha256(secret)).toString("hex"));
+```
+
+The number of `sha256` calls must match the contract. You have three common choices:
+
+| In the contract | Hash size | Opcode |
+|---|---|---|
+| `sha256(preimage)` | 32 bytes | `OP_SHA256` |
+| `sha256(sha256(preimage))` | 32 bytes | `OP_HASH256` |
+| `ripemd160(sha256(preimage))` | 20 bytes | `OP_HASH160` |
+
+Pick the one that the other side of your protocol uses. Lightning payment hashes are a single `sha256`.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Reveal | Alice, with the secret | nothing special | `sig_alice`, `preimage` (the secret), script | 128 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 73 bytes):
+
+```script
+OP_HASH256 OP_TOALTSTACK <hash of preimage> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
+<alice's key> OP_CHECKSIG
+```
+
+Hex:
+
+```text
+aa6b20cae32b004f79ae832634d117c21271a1561d87fcfb709cafc6ea73f9f86463fb6c7c882103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac
+```
+
+## Common mistakes
+
+- **A `0x` prefix on the hash.** `"0x..."` is read as text, so no secret will ever match. Write the hex digits alone: 64 for SHA-256, 40 for HASH160.
+- **A secret people can guess.** The hash of a word or a date can be found by trying them all. Use 32 random bytes.
+- **No way out.** If the secret is lost, so are the coins. An [HTLC](https://bithoven-lang.github.io/bithoven/docs/contracts/htlc.md) adds a refund after a timeout.
+- **Relying on the length.** This contract accepts any matching secret up to 520 bytes, although nodes relay only up to 80. That matters when the same secret must also work on another network: see [atomic swaps](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md#what-can-go-wrong).
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/timelock/ -->
+
+# Lock bitcoin until a date or block height
+
+Coins sent to this contract cannot move before a date that you choose, not even with the right key.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Lock coins until a date
+ *
+ * `after` reads a number of 500,000,000 or more as a Unix timestamp in
+ * seconds. 1893456000 is 2030-01-01 00:00:00 UTC. The network compares it with
+ * the median time of the last 11 blocks, which runs about an hour behind the
+ * clock.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_alice: signature)
+{
+    after 1893456000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=timelock_date) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/timelock_date.bithoven)
+
+To lock until a block height instead, use a smaller number:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Lock coins until a block height
+ *
+ * Nobody, Alice included, can spend before block 1,050,000: the fifth halving,
+ * expected in 2028. `after` compiles to OP_CHECKLOCKTIMEVERIFY.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_alice: signature)
+{
+    after 1050000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=timelock) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/timelock.bithoven)
+
+`after` reads any number of 500,000,000 or more as a time in seconds, and anything smaller as a block height.
+
+## How to get the number for a date
+
+```js
+Date.UTC(2030, 0, 1) / 1000 // 1893456000 (months count from 0)
+```
+
+```bash
+date -u -d "2030-01-01" +%s                                             # Linux
+date -u -j -f "%Y-%m-%d %H:%M:%S" "2030-01-01 00:00:00" +%s              # macOS
+```
+
+[The timelock guide](https://bithoven-lang.github.io/bithoven/docs/guides/timelocks.md) has a table of dates and block counts.
+
+## How to spend it
+
+Until a date:
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Spend | Alice, from 1 January 2030 | `nLockTime` ≥ 1893456000, `nSequence` below `0xffffffff` | `sig_alice`, script | 112 vB |
+
+Until a block height:
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Spend | Alice, from block 1,050,000 | `nLockTime` ≥ 1050000, `nSequence` below `0xffffffff` | `sig_alice`, script | 112 vB |
+
+Two details decide when the network accepts the transaction:
+
+- With a height `N`, the first block that can include it is `N + 1`.
+- With a time, the network compares it with the median time of the last 11 blocks, which runs about an hour behind the clock.
+
+If you send it earlier, Bitcoin Core answers `non-final`. If `nLockTime` or `nSequence` is not set, it answers `Locktime requirement not satisfied`.
+
+## Compiled script
+
+Until a date:
+
+Bithoven compiles it to this script (P2WSH, 42 bytes):
+
+```script
+<1893456000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+<alice's key> OP_CHECKSIG
+```
+
+Hex:
+
+```text
+0480d8db70b1752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac
+```
+
+Until a block height:
+
+Bithoven compiles it to this script (P2WSH, 41 bytes):
+
+```script
+<1050000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+<alice's key> OP_CHECKSIG
+```
+
+Hex:
+
+```text
+03900510b1752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac
+```
+
+## Variation: a waiting period instead of a date
+
+`older` counts blocks from the one that confirmed the deposit, so every deposit has its own clock. This one waits about 30 days:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(sig_alice: signature)
+{
+    older 4320;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+## Common mistakes
+
+- **Milliseconds.** `Date.now()` in JavaScript gives milliseconds. Bitcoin uses seconds. The compiler stops you:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(sig_alice: signature)
+{
+    after 1893456000000;
+    return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+}
+```
+
+```text
+Error at line 6:5: IntegerOverflow("Locktime must be a 32-bit unsigned integer (0-4294967295), but got: 1893456000000.")
+```
+
+- **A lock you cannot undo.** There is no early exit. If you may need one, add a second path, for example [two keys at any time or one key after a date](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md).
+- **Expecting the coins to move by themselves.** The date makes a spend possible. Someone still has to make it.
+- **Losing the script.** You need it to spend, years later. Keep it next to the key.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/ -->
+
+# Bitcoin HTLC script example
+
+An HTLC pays one person if they reveal a secret, and refunds the other if they do not do so in time. It is the building block of atomic swaps and Lightning payments.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * HTLC (hash time-locked contract)
+ *
+ * Bob can take the coins by revealing a secret. If he does not, Alice can take
+ * them back 1,000 blocks (about a week) after the deposit confirms.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: refund to Alice.
+(condition: bool, sig_alice: signature)
+// Path 2: Bob claims with the secret.
+(condition: bool, preimage: string, sig_bob: signature)
+{
+    if condition {
+        older 1000;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        verify sha256(sha256(preimage)) == "c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=htlc) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/htlc.bithoven)
+
+## How it works
+
+1. Bob gives Alice the hash of a secret, or Alice learns it from someone else. Alice sends coins to the contract.
+2. Bob claims by revealing the secret and signing. The secret is now on the blockchain, where Alice can read it.
+3. If Bob does nothing, Alice can take the coins back once the deposit is 1,000 blocks old.
+
+`condition` picks the path: `true` for the refund, `false` for the claim.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Refund | Alice, 1,000 blocks after the deposit | version 2, `nSequence` = 1000 | `sig_alice`, `01` (condition is true), script | 131 vB |
+| Claim | Bob, with the secret | nothing special | `sig_bob`, `preimage` (the secret), empty (condition is false), script | 139 vB |
+
+[Spend a contract with Node.js](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md) has a complete program that funds an HTLC on a local node, claims it and refunds it.
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 116 bytes):
+
+```script
+OP_IF
+    <1000> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <alice's key> OP_CHECKSIG
+OP_ELSE
+    OP_HASH256 OP_TOALTSTACK <hash of preimage> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
+    <bob's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+6302e803b2752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac67aa6b20c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e6666c7c882102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac68
+```
+
+`OP_TOALTSTACK`, `OP_FROMALTSTACK` and `OP_SWAP` are how Bithoven compiles every comparison. Here they add three bytes and change nothing.
+
+## Choosing the timeout
+
+The refund time must be longer than Bob needs to notice the deposit, wait for confirmations and get a transaction confirmed when fees are high. A day (144 blocks) is a practical minimum for people. In a swap the two timeouts depend on each other: see [atomic swap](https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md).
+
+`older` counts from the block that confirmed the deposit. To refund at a fixed height or date instead, use `after`:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(refund: bool, sig_alice: signature)
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        after 1893456000; // 2030-01-01 00:00 UTC
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        verify sha256(preimage) == "43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    }
+}
+```
+
+## Common mistakes
+
+- **Waiting too long to claim.** The timeout does not close Bob's path. It opens Alice's. After it, both can spend and the first confirmed transaction wins.
+- **Not setting `nSequence` on the refund.** The refund needs transaction version 2 and `nSequence` = 1000. Otherwise Bitcoin Core answers `Locktime requirement not satisfied`.
+- **Refunding one block early.** The answer is `non-BIP68-final`. Wait for the next block and send it again.
+- **Different hashes on the two sides.** This contract hashes twice. Lightning hashes once.
+- **Reusing a secret.** Once it is public, every other contract with the same hash can be claimed by its receiver.
+
+## Questions
+
+### Is this the script Lightning uses?
+
+The idea is the same. Lightning's HTLC outputs have a third path, which punishes a node that publishes an old channel state. See [the Lightning to_local output](https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local.md) for how that works.
+
+### Is there a standard form?
+
+[BIP-199](https://github.com/bitcoin/bips/blob/master/bip-0199.mediawiki) describes a common one. It stores hashes of the keys instead of the keys, so the script is shorter and the witness is longer. Any form works if both sides agree on the script.
+
+### Can I use it with taproot?
+
+Yes. Change the target to `taproot` and drop the first byte of each key, which leaves 32 bytes. The spend then needs a control block after the script. As the internal key, use [the one that has no known private key](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md#taproot). Otherwise, whoever holds its private key can spend without the contract.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/ -->
+
+# Bitcoin atomic swap script example
+
+In an atomic swap, two people trade coins on two chains with the same secret. Either both trades happen or both people get their own coins back.
+
+This is the contract on the Bitcoin side. Alice has BTC and wants Bob's coins.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Atomic swap: the Bitcoin side
+ *
+ * Alice swaps her BTC for Bob's coins on another chain.
+ *   1. Alice picks a random 32-byte secret and locks her BTC here for 48 hours.
+ *   2. Bob locks his coins on the other chain with the same hash, for 24 hours.
+ *   3. Alice takes Bob's coins there, which publishes the secret.
+ *   4. Bob uses the secret to take the BTC here.
+ * If either side stops early, both get their own coins back.
+ *
+ * Three things keep this safe. Alice, who locks the BTC, picks the secret. The
+ * contract on the other chain accepts only 32-byte secrets. The timeout here
+ * is the longer one, so Bob has time to use the secret after Alice reveals it.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: Bob redeems with the secret.
+(is_redeem: bool, preimage: string, sig_bob: signature)
+// Path 2: Alice is refunded after the timeout.
+(is_redeem: bool, sig_alice: signature)
+{
+    if is_redeem {
+        verify sha256(sha256(preimage)) == "1a45977ed54d31fbb55dc40e67c2dda94de5e3e5143f300f28adaa21744fda31";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    } else {
+        // 288 blocks: about 48 hours.
+        older 288;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=atomic_swap) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/atomic_swap.bithoven)
+
+## The steps, in order
+
+| Step | Who | What | Refund possible after |
+|---|---|---|---|
+| 1 | Alice | Picks a random 32-byte secret and locks her BTC here | 48 hours |
+| 2 | Bob | Checks Alice's deposit, then locks his coins on the other chain with the same hash | 24 hours |
+| 3 | Alice | Takes Bob's coins there. This publishes the secret | |
+| 4 | Bob | Reads the secret and takes the BTC here | |
+
+If Bob never does step 2, Alice waits 48 hours and takes her BTC back. If Alice never does step 3, Bob gets his coins back after 24 hours and Alice gets hers after 48.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Redeem | Bob, with the secret | nothing special | `sig_bob`, `preimage` (the secret), `01` (is_redeem is true), script | 139 vB |
+| Refund | Alice, 288 blocks after the deposit | version 2, `nSequence` = 288 | `sig_alice`, empty (is_redeem is false), script | 131 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 116 bytes):
+
+```script
+OP_IF
+    OP_HASH256 OP_TOALTSTACK <hash of preimage> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
+    <bob's key> OP_CHECKSIG
+OP_ELSE
+    <288> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <alice's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63aa6b201a45977ed54d31fbb55dc40e67c2dda94de5e3e5143f300f28adaa21744fda316c7c882102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac67022001b2752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac68
+```
+
+## What can go wrong
+
+- **The timeouts are the wrong way round.** The side that is claimed last needs the longer timeout. If the Bitcoin refund opened first, Alice could take Bob's coins and then her own BTC as well.
+- **The gap is too short.** Alice can reveal the secret in the last minute of step 3. Bob then needs time to see it and get his claim confirmed. Leave a day between the two timeouts.
+- **Bob waits with his own refund.** His refund opens after 24 hours, but Alice can still claim his coins after that. If he waits, she can claim them just before the 48 hours end, and he has no time left to claim here. He should take his coins back as soon as he can.
+- **The secret has a length that Bitcoin refuses.** Bitcoin refuses a secret longer than 520 bytes, and nodes do not relay one longer than 80. If the other chain accepts it, Alice can claim there with a long secret that Bob cannot use here. The contract on the other chain must accept only 32-byte secrets.
+- **The wrong person picks the secret.** Bithoven 0.1.0 cannot require a secret of exactly 32 bytes. That is safe here because Bob, who uses the secret on Bitcoin, gets it from a chain that checks. If the person who claims the BTC picked the secret, they could use one of 33 bytes that the other chain refuses. So the person who locks the BTC must pick it.
+- **Different hash functions.** Both chains must use the same one. This contract uses double SHA-256. Many Ethereum contracts use a single SHA-256 or Keccak-256, and Bitcoin Script has no Keccak-256.
+
+## Variation: single SHA-256
+
+Most chains can check a single SHA-256, so it is the easiest to match:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(is_redeem: bool, preimage: string, sig_bob: signature)
+(is_redeem: bool, sig_alice: signature)
+{
+    if is_redeem {
+        verify sha256(preimage) == "eeb39bfd101993274adf899bb0268041b004e215f2700549fea421d3106ef47a";
+        return checksig(sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+    } else {
+        older 288;
+        return checksig(sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    }
+}
+```
+
+## Questions
+
+### Does the timeout start when I create the contract?
+
+No. `older 288` counts from the block that confirms Alice's deposit. Bob should check that the deposit is confirmed before locking his own coins, and set his own timeout from that moment.
+
+### What if fees rise and Bob's claim is stuck?
+
+Bob can raise the fee of his claim, as long as the replacement confirms before Alice's refund opens. After that, both can spend. This is why the gap matters.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/ -->
+
+# Submarine swap script: pay Lightning with on-chain bitcoin
+
+A submarine swap pays a Lightning invoice with coins from an ordinary on-chain wallet. A provider pays the invoice and takes the on-chain coins with the payment's own secret, so neither side has to trust the other.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Submarine swap: pay a Lightning invoice with on-chain bitcoin
+ *
+ * The user locks coins here. The provider pays the user's Lightning invoice,
+ * learns the payment preimage, and uses it to take the coins. If the invoice
+ * is never paid, the user takes the coins back at the timeout height.
+ *
+ * The hash is HASH160 of the preimage, which is RIPEMD-160 of the invoice's
+ * payment hash. Set the timeout to a height that comes after the Lightning
+ * payment's own timeout.
+ *
+ * Do not use this contract for the opposite direction, Lightning to on-chain.
+ * There the user picks the secret, and Bithoven 0.1.0 cannot require it to be
+ * 32 bytes, the only length Lightning accepts.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: the provider claims with the payment preimage.
+(claim: bool, preimage: string, sig_provider: signature)
+// Path 2: the user is refunded after the timeout.
+(claim: bool, sig_user: signature)
+{
+    if claim {
+        verify ripemd160(sha256(preimage)) == "2c07cb25434c376405007f5e6b1c5b1955e15f76";
+        return checksig(sig_provider, "03e52d801d8a244ad50bdc18de85544954c2ed5e5bba0459239da3d98ffca82ff1");
+    } else {
+        after 1000000;
+        return checksig(sig_user, "03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=submarine_swap) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/submarine_swap.bithoven)
+
+## How it works
+
+1. The user has a Lightning invoice to pay. It contains a payment hash.
+2. The user sends coins to this contract, built with that hash, the provider's key and a refund height.
+3. The provider sees the deposit confirm and pays the invoice. Paying it reveals the preimage.
+4. The provider claims the coins with the preimage.
+5. If the provider never pays, the user takes the coins back at the refund height.
+
+## From payment hash to contract
+
+The contract stores RIPEMD-160 of the payment hash, which saves 12 bytes. The payment hash is already a SHA-256 hash, so hash it once more:
+
+```js
+import { createHash } from "node:crypto";
+
+const paymentHash = "..."; // 64 hex digits, from the invoice
+const hash160 = createHash("ripemd160").update(Buffer.from(paymentHash, "hex")).digest("hex");
+```
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Claim | The provider, with the payment preimage | nothing special | `sig_provider`, `preimage` (the secret), `01` (claim is true), script | 137 vB |
+| Refund | The user, from block 1,000,000 | `nLockTime` ≥ 1000000, `nSequence` below `0xffffffff` | `sig_user`, empty (claim is false), script | 128 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 105 bytes):
+
+```script
+OP_IF
+    OP_HASH160 OP_TOALTSTACK <hash of preimage> OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY
+    <provider's key> OP_CHECKSIG
+OP_ELSE
+    <1000000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+    <user's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63a96b142c07cb25434c376405007f5e6b1c5b1955e15f766c7c882103e52d801d8a244ad50bdc18de85544954c2ed5e5bba0459239da3d98ffca82ff1ac670340420fb1752103c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32ac68
+```
+
+## What can go wrong
+
+- **Using it in the other direction.** Do not use this contract to receive on-chain coins for a Lightning payment (a reverse swap). There the user picks the secret, and could pick one of 33 bytes: valid here, invalid in Lightning. The user would take the on-chain coins and the provider would never be paid. A reverse swap must check that the secret has 32 bytes, which Bithoven 0.1.0 cannot do. [Miniscript's `sha256` fragment](https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript.md) does.
+- **Paying before the deposit is confirmed.** The user could replace the deposit transaction. The provider should wait for confirmations.
+- **A refund height that comes too early.** A Lightning payment can stay pending until its own timeout. The refund height must be later than that, with room for the provider's claim to confirm.
+- **Copying the example height.** `after 1000000` is only an example. Choose a height for each swap.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/payment-channel/ -->
+
+# One-way bitcoin payment channel script
+
+A payment channel lets one person pay another many times with only two transactions on the blockchain: one to open it and one to close it. [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) describes this kind.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * One-way payment channel (BIP-65 style)
+ *
+ * The payer locks coins here, then pays off-chain: each payment is a new
+ * version of one transaction that gives the payee a little more, signed by the
+ * payer and handed over without broadcasting it. The payee signs and
+ * broadcasts the last version before the deadline. After the deadline
+ * (2030-01-01) the payer can take back whatever is still here.
+ *
+ * Payments go in one direction only. Lightning channels add revocation to pay
+ * both ways: see lightning_to_local.bithoven.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: payer and payee close the channel, at any time.
+(sig_payer: signature, close: bool, sig_payee: signature)
+// Path 2: the payer is refunded after the deadline.
+(sig_payer: signature, close: bool)
+{
+    verify checksig(sig_payer, "02df099e4379e8a151f692b677a98e53b476730f0ecbc14c34463dcf1a30be5c56");
+    if close {
+        return checksig(sig_payee, "03ccfb7e3786292b584cf85af7337159a7b446bd874c1096e6f1fcfa82925b6604");
+    } else {
+        after 1893456000;
+        return true;
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=payment_channel) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/payment_channel.bithoven)
+
+## How it works
+
+1. **Open.** The payer sends coins to the contract.
+2. **Pay.** For each payment the payer signs a transaction that splits the coins: a little more for the payee, the rest back to the payer. They send it to the payee privately. Nothing is broadcast.
+3. **Close.** The payee adds their signature to the best version and broadcasts it before the deadline.
+4. **Refund.** If the payee disappears, the payer takes everything back after the deadline.
+
+The payer cannot cheat by broadcasting an older version, because only the payee can complete one. The payee cannot take more than the last version gives, because the payer signs every amount.
+
+`sig_payer` is checked before the `if` because both paths need it. That is why it comes first in both declarations.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Close | The payer and the payee, at any time | nothing special | `sig_payee`, `01` (close is true), `sig_payer`, script | 141 vB |
+| Refund | The payer, from 1 January 2030 | `nLockTime` ≥ 1893456000, `nSequence` below `0xffffffff` | empty (close is false), `sig_payer`, script | 122 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 81 bytes):
+
+```script
+<payer's key> OP_CHECKSIGVERIFY
+OP_IF
+    <payee's key> OP_CHECKSIG
+OP_ELSE
+    <1893456000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+    OP_1
+OP_ENDIF
+```
+
+Hex:
+
+```text
+2102df099e4379e8a151f692b677a98e53b476730f0ecbc14c34463dcf1a30be5c56ad632103ccfb7e3786292b584cf85af7337159a7b446bd874c1096e6f1fcfa82925b6604ac670480d8db70b1755168
+```
+
+## Common mistakes
+
+- **Closing after the deadline.** From then on the payer can take everything. The payee should close days earlier.
+- **Paying in both directions.** This channel is only safe when payments grow in one direction. If the payee pays something back, they still hold the older version that gives them more. Lightning solves this by letting a node punish the other for publishing an old version: see [the to_local output](https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local.md).
+- **Accepting a payment without checking it.** The payee must verify the payer's signature and the amounts of every version they receive.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/ -->
+
+# Lightning to_local output script explained
+
+When a Lightning node closes a channel on its own, its balance goes to an output called `to_local`. The node has to wait before it can use the money. During that wait the other side can take everything if the node published an old state.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Lightning: a node's own balance after it closes a channel alone
+ *
+ * The node can take its balance after a delay (144 blocks here). If it
+ * published an old state of the channel, the other side holds the revocation
+ * key for that state and can take everything first.
+ *
+ * These are the spending rules of BOLT 3's to_local output, not the same
+ * bytes. Lightning nodes expect the exact BOLT 3 script, so use this to learn,
+ * not to replace it.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: penalty for publishing an old state.
+(penalty: bool, sig_revocation: signature)
+// Path 2: the node's own balance, after the delay.
+(penalty: bool, sig_local_delayed: signature)
+{
+    if penalty {
+        return checksig(sig_revocation, "028c4cf7e5bd4d2559bd3eb74e1f0cd47c84f48f220516df6ad20a9e2dec7706bb");
+    } else {
+        older 144;
+        return checksig(sig_local_delayed, "0389910454151b5b9f68f3ff351fce91c229bb36fdec77cce9a6de94fa48b97366");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=lightning_to_local) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/lightning_to_local.bithoven)
+
+## Why the delay exists
+
+Both nodes hold a signed closing transaction for every past state of the channel. A dishonest node could publish an old one that gave it more money. So:
+
+- For each old state, the other node holds a **revocation key** for this output.
+- The delay gives that node time to notice and use the key. 144 blocks is about a day. Real channels agree on their own number when they open.
+
+If the node published the latest state, nobody holds the revocation key, and the money is free after the delay.
+
+## Compared with BOLT 3
+
+This is the script in the Lightning specification, [BOLT 3](https://github.com/lightning/bolts/blob/master/03-transactions.md#to_local-output):
+
+```script
+OP_IF
+    <revocationpubkey>
+OP_ELSE
+    <to_self_delay>
+    OP_CHECKSEQUENCEVERIFY OP_DROP
+    <local_delayedpubkey>
+OP_ENDIF
+OP_CHECKSIG
+```
+
+The Bithoven version enforces the same rules with one more byte, because each path ends in its own `OP_CHECKSIG`:
+
+Bithoven compiles it to this script (P2WSH, 78 bytes):
+
+```script
+OP_IF
+    <revocation's key> OP_CHECKSIG
+OP_ELSE
+    <144> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <local_delayed's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+6321028c4cf7e5bd4d2559bd3eb74e1f0cd47c84f48f220516df6ad20a9e2dec7706bbac67029000b275210389910454151b5b9f68f3ff351fce91c229bb36fdec77cce9a6de94fa48b97366ac68
+```
+
+A Lightning node expects the BOLT 3 bytes exactly, so use the Bithoven version to learn or to test, not to talk to other nodes.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Penalty | The other side, with the revocation key | nothing special | `sig_revocation`, `01` (penalty is true), script | 122 vB |
+| Own balance | The node, 144 blocks after the close | version 2, `nSequence` = 144 | `sig_local_delayed`, empty (penalty is false), script | 121 vB |
+
+## Questions
+
+### Who holds the revocation key?
+
+Nobody, until the state is replaced. When both nodes move on to a new state, each gives the other the missing half of the key for the old one.
+
+### What if a node is offline during the delay?
+
+Then nobody punishes an old state. A watchtower is a service that watches the blockchain for a node while it is offline.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/ -->
+
+# 2-of-3 multisig script: SegWit, taproot and legacy
+
+Any two of three keys can spend. One lost key does not lose the coins, and one stolen key does not steal them.
+
+## SegWit
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * 2-of-3 multisig (SegWit)
+ *
+ * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKMULTISIG.
+ *
+ * All three signatures are declared, but the witness carries only the two that
+ * exist, after one empty item (OP_CHECKMULTISIG removes one item too many). If
+ * Alice and Carol sign, it is [empty, sig_carol, sig_alice, script].
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+        (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+    ];
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Alice and Bob | Alice and Bob, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_bob`, `sig_alice`, script | 146 vB |
+| Alice and Carol | Alice and Carol, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_alice`, script | 146 vB |
+| Bob and Carol | Bob and Carol, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_bob`, script | 146 vB |
+
+Bithoven compiles it to this script (P2WSH, 105 bytes):
+
+```script
+OP_2 <carol's key> <bob's key> <alice's key> OP_3 OP_CHECKMULTISIG
+```
+
+Hex:
+
+```text
+522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae
+```
+
+## Taproot
+
+Taproot has no `OP_CHECKMULTISIG`. Bithoven uses `OP_CHECKSIGADD`, which counts valid signatures ([BIP-342](https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki)). Taproot keys are 32 bytes: the SegWit key without its first byte.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * 2-of-3 multisig (taproot)
+ *
+ * Any two of Alice, Bob and Carol can spend. Compiles to OP_CHECKSIG and
+ * OP_CHECKSIGADD, because OP_CHECKMULTISIG is disabled in tapscript.
+ *
+ * The witness has one item per key: a signature, or an empty item for whoever
+ * does not sign. If Alice and Carol sign, it is
+ * [sig_carol, empty, sig_alice, script, control block].
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+        (sig_carol, "a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+    ];
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_taproot) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3_taproot.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Alice and Bob | Alice and Bob, at any time | nothing special | empty (no sig_carol), `sig_bob`, `sig_alice`, script, control block | 151 vB |
+| Alice and Carol | Alice and Carol, at any time | nothing special | `sig_carol`, empty (no sig_bob), `sig_alice`, script, control block | 151 vB |
+| Bob and Carol | Bob and Carol, at any time | nothing special | `sig_carol`, `sig_bob`, empty (no sig_alice), script, control block | 151 vB |
+
+Bithoven compiles it to this script (P2TR script path, 104 bytes):
+
+```script
+<alice's key> OP_CHECKSIG
+<bob's key> OP_CHECKSIGADD <carol's key> OP_CHECKSIGADD OP_2 OP_NUMEQUAL
+```
+
+Hex:
+
+```text
+20be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ba20a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2dba529c
+```
+
+## Legacy P2SH
+
+For systems that only accept addresses starting with `3`. It costs more than twice as much to spend.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target legacy;
+
+/*
+ * 2-of-3 multisig (legacy P2SH)
+ *
+ * The same contract as multisig_2of3.bithoven for an old-style address that
+ * starts with 3. Use it only where SegWit is not supported: it costs more to
+ * spend, and third parties can change the transaction id before it confirms.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+        (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+    ];
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_legacy) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_2of3_legacy.bithoven)
+
+| Path | Who and when | Transaction needs | `scriptSig` pushes, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Alice and Bob | Alice and Bob, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_bob`, `sig_alice`, script | 338 vB |
+| Alice and Carol | Alice and Carol, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_alice`, script | 338 vB |
+| Bob and Carol | Bob and Carol, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_bob`, script | 338 vB |
+
+Bithoven compiles it to this script (P2SH, 105 bytes):
+
+```script
+OP_2 <carol's key> <bob's key> <alice's key> OP_3 OP_CHECKMULTISIG
+```
+
+Hex:
+
+```text
+522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae
+```
+
+## The witness is different in each version
+
+| | SegWit and legacy | Taproot |
+|---|---|---|
+| Signatures to give | Exactly two | Exactly two |
+| For the key that does not sign | Nothing | An empty item |
+| Extra item | One empty item, directly before the signatures | None |
+| Alice and Carol sign | `[empty, sig_carol, sig_alice, script]` | `[sig_carol, empty, sig_alice, script, control block]` |
+
+The extra item exists because `OP_CHECKMULTISIG` has always removed one item too many from the stack. It must be empty.
+
+The last declared signer comes first, because [the witness is the declaration upside down](https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness.md#which-item-goes-where).
+
+## Use it with a wallet
+
+A contract that only checks signatures is also a standard wallet descriptor, so existing wallets can watch it and sign for it. These describe exactly the same addresses as the contracts above:
+
+```text
+wsh(multi(2,<Carol's key>,<Bob's key>,<Alice's key>))
+tr(50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0,multi_a(2,<Alice's key>,<Bob's key>,<Carol's key>))
+```
+
+In the SegWit version the keys are in reverse order, because that is how Bithoven puts them in the script. In the taproot version the first value is a key that nobody can sign with, which leaves the script as the only way to spend. `multi_a` ([BIP-387](https://github.com/bitcoin/bips/blob/master/bip-0387.mediawiki)) needs Bitcoin Core 24.0 or newer.
+
+We tested both with Bitcoin Core: two wallets, each with one private key, imported the descriptor, saw the coins and signed one after the other with `walletprocesspsbt`.
+
+To watch the address, import the descriptor into a wallet without private keys:
+
+```bash
+bitcoin-cli -named createwallet wallet_name=watch disable_private_keys=true
+bitcoin-cli getdescriptorinfo "wsh(multi(2,<Carol's key>,<Bob's key>,<Alice's key>))"
+bitcoin-cli -rpcwallet=watch importdescriptors '[{"desc": "<your descriptor>#<checksum>", "timestamp": "now"}]'
+```
+
+The second command prints the `checksum`. `"now"` is for a new address. To find an earlier deposit, use its time in Unix seconds, without quotes.
+
+To sign, import into a normal wallet and write your own private key (WIF) in the place of your public key. A normal wallet refuses a descriptor that has only public keys.
+
+## 2-of-2
+
+Leave out a key and both people must always agree:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * 2-of-2 multisig (taproot)
+ *
+ * Alice and Bob must both sign. Taproot has no OP_CHECKMULTISIG, so this
+ * compiles to OP_CHECKSIG and OP_CHECKSIGADD. Taproot keys are 32 bytes
+ * (x-only), one byte shorter than SegWit keys.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+(sig_alice: signature, sig_bob: signature)
+{
+    return checksig[2,
+        (sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+        (sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+    ];
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Spend | Alice and Bob, at any time | nothing special | `sig_bob`, `sig_alice`, script, control block | 142 vB |
+
+Bithoven compiles it to this script (P2TR script path, 70 bytes):
+
+```script
+<alice's key> OP_CHECKSIG
+<bob's key> OP_CHECKSIGADD OP_2 OP_NUMEQUAL
+```
+
+Hex:
+
+```text
+20be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ba529c
+```
+
+A 2-of-2 has no backup. If either key is lost, so are the coins. [A timeout](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md) fixes that.
+
+## Common mistakes
+
+- **Three signatures.** Give exactly two. With three, Bitcoin Core rejects the taproot version with `finished with a false/empty top stack element` and the SegWit version with `Dummy CHECKMULTISIG argument must be zero`.
+- **Signatures in the wrong order.** In the SegWit version you get `Signature must be zero for failed CHECK(MULTI)SIG operation`, in the taproot version `Invalid Schnorr signature`.
+- **An empty item for the missing signer in SegWit.** That is only right for taproot.
+- **A member's key as the taproot internal key.** That member could spend alone. Use the key above that nobody can sign with.
+- **Backing up only the keys.** You also need all three public keys, or the script, to spend. Two private keys alone are not enough. For taproot, keep the internal public key as well.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig/ -->
+
+# Decaying multisig: 3-of-3 that becomes 2-of-3
+
+All three keys are needed at first. If the coins do not move for 90 days, any two are enough. You get the safety of 3-of-3 without the risk that one lost key locks the money forever.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Multisig that relaxes over time
+ *
+ * All three keys are needed at first. Once the coins have sat still for 90
+ * days (12,960 blocks), any two are enough, so one lost key does not freeze
+ * the money.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: all three keys, at any time.
+(all_sign: bool, sig_alice: signature, sig_bob: signature, sig_carol: signature)
+// Path 2: any two keys, after 90 days.
+(all_sign: bool, sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    if all_sign {
+        return checksig[3,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    } else {
+        older 12960;
+        return checksig[2,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_carol, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=decaying_multisig) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/decaying_multisig.bithoven)
+
+## How it works
+
+`older 12960` counts blocks since the deposit confirmed: about 90 days. Until then only the first path is open.
+
+Each deposit has its own clock. To restart it, all three sign a transaction that sends the coins to the same contract again. Do this well before the 90 days are over if you want to keep the 3-of-3 rule.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| All three | Alice, Bob and Carol, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_bob`, `sig_alice`, `01` (all_sign is true), script | 193 vB |
+| Two of three | Any two (here Alice and Carol), 12,960 blocks after the deposit | version 2, `nSequence` = 12960 | empty (extra item for `OP_CHECKMULTISIG`), `sig_carol`, `sig_alice`, empty (all_sign is false), script | 175 vB |
+
+Both paths have the same items, so the flag `all_sign` tells the script which rule you are using.
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 218 bytes):
+
+```script
+OP_IF
+    OP_3 <carol's key> <bob's key> <alice's key> OP_3 OP_CHECKMULTISIG
+OP_ELSE
+    <12960> OP_CHECKSEQUENCEVERIFY OP_DROP
+    OP_2 <carol's key> <bob's key> <alice's key> OP_3 OP_CHECKMULTISIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63532103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae6702a032b275522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae68
+```
+
+## Variation: down to one key
+
+Here two people both sign at first. After 90 days either of them is enough, and after a year so is a backup key that is kept in a safe place. Two `if`s make three paths, so there are three declarations:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(all_sign: bool, sig_alice: signature, sig_bob: signature)
+(all_sign: bool, one_signs: bool, sig_alice: signature, sig_bob: signature)
+(all_sign: bool, one_signs: bool, sig_backup: signature)
+{
+    if all_sign {
+        return checksig[2,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+        ];
+    } else {
+        if one_signs {
+            older 12960; // 90 days: either of them alone
+            return checksig[1,
+                (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+                (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+            ];
+        } else {
+            older 52560; // one year: the backup key
+            return checksig(sig_backup, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+        }
+    }
+}
+```
+
+## Common mistakes
+
+- **Forgetting to restart the clock.** After 90 days the coins are protected by two keys, not three. Put the date in a calendar.
+- **A delay above 65,535 blocks.** That is the limit for `older`, about 15 months.
+- **Expecting one clock for everything.** Ten deposits have ten clocks.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/ -->
+
+# Shared bitcoin treasury: thresholds, backups and tiers
+
+A plain multisig has one rule. These three contracts have several: different people, or fewer people, can act as time passes.
+
+## Two thresholds
+
+Any two of three can spend coins that are at least a day old. All three together can spend right away.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Shared fund: two of three after a day, or all three at once
+ *
+ * Any two of the three parties can spend coins that have been here for at
+ * least a day (144 blocks). All three together can spend at any time.
+ *
+ * The day counts from the deposit, not from the vote. It gives the third party
+ * time to notice new coins, not time to object to a payment.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: any two, once the coins are a day old.
+(two_approve: bool, sig_a: signature, sig_b: signature, sig_c: signature)
+// Path 2: all three, at any time.
+(two_approve: bool, sig_a: signature, sig_b: signature, sig_c: signature)
+{
+    if two_approve {
+        older 144;
+        return checksig[2,
+            (sig_a, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_b, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_c, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    } else {
+        return checksig[3,
+            (sig_a, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_b, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933"),
+            (sig_c, "03a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d")
+        ];
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=multisig_voting) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/multisig_voting.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Two of three | Any two (here Alice and Bob), 144 blocks after the deposit | version 2, `nSequence` = 144 | empty (extra item for `OP_CHECKMULTISIG`), `sig_b`, `sig_a`, `01` (two_approve is true), script | 175 vB |
+| All three | All three, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_c`, `sig_b`, `sig_a`, empty (two_approve is false), script | 193 vB |
+
+The delay counts from the deposit. It does not start when someone proposes a payment, so it gives nobody time to object to one. For that, see [vault](https://bithoven-lang.github.io/bithoven/docs/contracts/vault.md).
+
+Bithoven compiles it to this script (P2WSH, 218 bytes):
+
+```script
+OP_IF
+    <144> OP_CHECKSEQUENCEVERIFY OP_DROP
+    OP_2 <c's key> <b's key> <a's key> OP_3 OP_CHECKMULTISIG
+OP_ELSE
+    OP_3 <c's key> <b's key> <a's key> OP_3 OP_CHECKMULTISIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63029000b275522103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae67532103a4ad92ff9a19447db6201480a67e16b312745020b39e3043a242257ae1af4d2d2102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8453ae68
+```
+
+## Partners with a backup
+
+Two partners must both sign. From a fixed date, either of them can also act together with a lawyer, in case the other one is gone. [BIP-65](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) describes this case.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Business partners with a lawyer as backup (the escrow example from BIP-65)
+ *
+ * Alice and Bob run a business and must both sign. From 2030-01-01 either of
+ * them can also spend together with their lawyer, Lenny, in case the other one
+ * is gone. The script cannot check that. Lenny can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: Alice and Bob, at any time.
+(both_partners: bool, sig_alice: signature, sig_bob: signature)
+// Path 2: Lenny and one partner, from 2030-01-01.
+(both_partners: bool, sig_lenny: signature, sig_alice: signature, sig_bob: signature)
+{
+    if both_partners {
+        return checksig[2,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+        ];
+    } else {
+        after 1893456000;
+        verify checksig(sig_lenny, "020c429e6f7617c46adddd05ab2191e183f64e8d5ed471cb9f539f30b4ced45170");
+        return checksig[1,
+            (sig_alice, "03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84"),
+            (sig_bob, "02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933")
+        ];
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=partnership) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/partnership.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Both partners | Alice and Bob, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_bob`, `sig_alice`, `01` (both_partners is true), script | 167 vB |
+| Lenny and Alice | Lenny and either partner (here Alice), from 1 January 2030 | `nLockTime` ≥ 1893456000, `nSequence` below `0xffffffff` | empty (extra item for `OP_CHECKMULTISIG`), `sig_alice`, `sig_lenny`, empty (both_partners is false), script | 167 vB |
+
+`verify checksig(sig_lenny, ...)` makes the lawyer's signature necessary, and the 1-of-2 after it accepts either partner. The lawyer can never act alone.
+
+The script cannot tell whether a partner is really gone. From that date, the lawyer and one partner can move the money even if the other partner objects, so choose the lawyer and the date with care.
+
+Bithoven compiles it to this script (P2WSH, 187 bytes):
+
+```script
+OP_IF
+    OP_2 <bob's key> <alice's key> OP_2 OP_CHECKMULTISIG
+OP_ELSE
+    <1893456000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+    <lenny's key> OP_CHECKSIGVERIFY
+    OP_1 <bob's key> <alice's key> OP_2 OP_CHECKMULTISIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63522102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8452ae670480d8db70b17521020c429e6f7617c46adddd05ab2191e183f64e8d5ed471cb9f539f30b4ced45170ad512102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d4839332103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a8452ae68
+```
+
+## Three tiers with nested if
+
+Two officers can always spend. After 90 days one officer and the recovery key are enough. After a year the recovery key alone is enough.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Nested if/else: a company treasury in three tiers
+ *
+ *   - Two officers together: any time.
+ *   - One officer with the recovery key: after 90 days without a move.
+ *   - The recovery key alone: after about a year without a move.
+ *
+ * Two conditionals give three paths, so there are three declarations, in the
+ * order the returns appear below. Each path lists only the flags it reads.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: both officers.
+(officers: bool, sig_ceo: signature, sig_cfo: signature)
+// Path 2: one officer and the recovery key, after 90 days.
+(officers: bool, assisted: bool, sig_recovery: signature, sig_ceo: signature, sig_cfo: signature)
+// Path 3: the recovery key alone, after a year.
+(officers: bool, assisted: bool, sig_recovery: signature)
+{
+    if officers {
+        return checksig[2,
+            (sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d"),
+            (sig_cfo, "037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094")
+        ];
+    } else {
+        if assisted {
+            older 12960;
+            verify checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+            return checksig[1,
+                (sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d"),
+                (sig_cfo, "037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c0094")
+            ];
+        } else {
+            older 52560;
+            return checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+        }
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=nestedif) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/nestedif.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Two officers | CEO and CFO, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_cfo`, `sig_ceo`, `01` (officers is true), script | 178 vB |
+| One officer and recovery key | Either officer (here the CFO) with the recovery key, after 12,960 blocks | version 2, `nSequence` = 12960 | empty (extra item for `OP_CHECKMULTISIG`), `sig_cfo`, `sig_recovery`, `01` (assisted is true), empty (officers is false), script | 178 vB |
+| Recovery key alone | The recovery key, after 52,560 blocks | version 2, `nSequence` = 52560 | `sig_recovery`, empty (assisted is false), empty (officers is false), script | 159 vB |
+
+Each path declares only the flags it reads. The first path never looks at `assisted`, so its declaration does not have it.
+
+Bithoven compiles it to this script (P2WSH, 229 bytes):
+
+```script
+OP_IF
+    OP_2 <cfo's key> <ceo's key> OP_2 OP_CHECKMULTISIG
+OP_ELSE
+    OP_IF
+        <12960> OP_CHECKSEQUENCEVERIFY OP_DROP
+        <recovery's key> OP_CHECKSIGVERIFY
+        OP_1 <cfo's key> <ceo's key> OP_2 OP_CHECKMULTISIG
+    OP_ELSE
+        <52560> OP_CHECKSEQUENCEVERIFY OP_DROP
+        <recovery's key> OP_CHECKSIG
+    OP_ENDIF
+OP_ENDIF
+```
+
+Hex:
+
+```text
+635221037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c00942102da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d52ae676302a032b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fad5121037313415fda585570023bdff3ccc1466f420e4c0264c897f8e6791ba6a63c00942102da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d52ae670350cd00b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac6868
+```
+
+## Common mistakes
+
+- **Treating the delay as a review period.** `older` measures the age of the coins, not of a decision.
+- **Forgetting that every coin has its own clock.** Change from a payment is a new coin with a new clock.
+- **One declaration for several paths.** Write one per `return`, in the same order:
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(officers: bool, sig_ceo: signature)
+{
+    if officers {
+        return checksig(sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d");
+    } else {
+        older 12960;
+        return checksig(sig_ceo, "02da3810f4ff48f42f4ae17c66c486958a769a7c9ce3b15416d6b5ebd4d0c61f5d");
+    }
+}
+```
+
+```text
+Error at line 4:18: DeclarationPathMismatch("contract has 2 terminating spending paths but 1 stack declaration(s) were provided; each path needs exactly one declaration.")
+```
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/ -->
+
+# Bitcoin inheritance script (dead man's switch)
+
+You keep full control of your coins. If you stop moving them for a year, a second key can spend them. No third party holds your money or has to be told that you are gone.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Wallet with a recovery key (dead man's switch)
+ *
+ * The owner can spend at any time. If the coins sit still for about a year
+ * (52,560 blocks), the recovery key can spend them too. Every time the owner
+ * moves the coins to a new copy of this contract, the clock starts again.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the owner, at any time.
+(sig_owner: signature)
+// Path 2: the recovery key, after a year. sig_owner is empty here.
+(sig_owner: signature, sig_recovery: signature)
+{
+    if checksig(sig_owner, "03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982") {
+        return true;
+    } else {
+        older 52560;
+        return checksig(sig_recovery, "025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=recovery_wallet) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/recovery_wallet.bithoven)
+
+## How it works
+
+- You spend with your own key at any time, as with a normal wallet.
+- `older 52560` counts blocks since the coins last moved: about a year.
+- **To check in, send the coins to the same contract again.** That starts the clock again. Do it every six months or so. When you pay someone, send the change to the same contract too.
+- Your heir, or your own backup, holds the recovery key. It is useless until the year is over.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Owner | The owner, at any time | nothing special | `sig_owner`, script | 122 vB |
+| Recovery | The recovery key, 52,560 blocks after the last move | version 2, `nSequence` = 52560 | `sig_recovery`, empty (no sig_owner), script | 122 vB |
+
+This contract branches on your signature instead of a flag. To take the recovery path, give an empty item in place of `sig_owner`.
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 80 bytes):
+
+```script
+<owner's key> OP_CHECKSIG
+OP_IF
+    OP_1
+OP_ELSE
+    <52560> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <recovery's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+2103538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982ac6351670350cd00b27521025bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac68
+```
+
+## Three stages: heir, then lawyer
+
+Here the heir can act after about six months, with a key and a secret, for example one left in a will. After a year a lawyer and an auditor can also spend together, in case the heir cannot.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Inheritance in three stages
+ *
+ *   - The owner can spend at any time.
+ *   - After about 6 months without a move, the heir can spend with a secret
+ *     that the owner left them, for example in a will.
+ *   - After about a year, a lawyer and an auditor can spend together, in case
+ *     the heir cannot.
+ *
+ * Both delays count from the owner's last move. An `older` delay cannot exceed
+ * 65,535 blocks, about 15 months.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: the owner.
+(sig_owner: signature)
+// Path 2: the heir. sig_owner is empty here.
+(sig_owner: signature, secret: string, sig_heir: signature)
+// Path 3: lawyer and auditor. sig_owner, secret and sig_heir are empty here.
+(sig_owner: signature, secret: string, sig_heir: signature, sig_lawyer: signature, sig_auditor: signature)
+{
+    if checksig(sig_owner, "03538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982") {
+        return true;
+    } else {
+        older 26280;
+        if sha256(secret) == "1306053c4c4e10385f487cbb39698626475b949640eea239c8b332748e5f65c2"
+            && checksig(sig_heir, "027bcab206f04628d3afe398262b39dc6d4b3fbca32f87aa72eb74cb74f658e518") {
+            return true;
+        } else {
+            older 52560;
+            return checksig[2,
+                (sig_lawyer, "025a3dc8f8534694ca65a65d4612678eff30ed60e154da9a41b27fd0518b25c4cf"),
+                (sig_auditor, "03aaebee4e750ad0fa04738bb1ce214d5ad737aefc731c19c70bc8b12214ae58f5")
+            ];
+        }
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=inheritance) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/inheritance.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Owner | The owner, at any time | nothing special | `sig_owner`, script | 152 vB |
+| Heir | The heir with the secret, 26,280 blocks after the last move | version 2, `nSequence` = 26280 | `sig_heir`, `secret` (the secret), empty (no sig_owner), script | 161 vB |
+| Lawyer and auditor | Both together, 52,560 blocks after the last move | version 2, `nSequence` = 52560 | empty (extra item for `OP_CHECKMULTISIG`), `sig_auditor`, `sig_lawyer`, empty (no sig_heir), empty (no secret), empty (no sig_owner), script | 171 vB |
+
+Bithoven compiles it to this script (P2WSH, 202 bytes):
+
+```script
+<owner's key> OP_CHECKSIG
+OP_IF
+    OP_1
+OP_ELSE
+    <26280> OP_CHECKSEQUENCEVERIFY OP_DROP
+    OP_SHA256 OP_TOALTSTACK <hash of secret> OP_FROMALTSTACK OP_SWAP OP_EQUAL OP_TOALTSTACK <heir's key> OP_CHECKSIG
+    OP_FROMALTSTACK OP_SWAP OP_BOOLAND OP_IF
+        OP_1
+    OP_ELSE
+        <52560> OP_CHECKSEQUENCEVERIFY OP_DROP
+        OP_2 <auditor's key> <lawyer's key> OP_2 OP_CHECKMULTISIG
+    OP_ENDIF
+OP_ENDIF
+```
+
+Hex:
+
+```text
+2103538cab7c27fec3a07bd18603a632bc3829c8266c5e2c1baf45d4947412e56982ac63516702a866b275a86b201306053c4c4e10385f487cbb39698626475b949640eea239c8b332748e5f65c26c7c876b21027bcab206f04628d3afe398262b39dc6d4b3fbca32f87aa72eb74cb74f658e518ac6c7c9a6351670350cd00b275522103aaebee4e750ad0fa04738bb1ce214d5ad737aefc731c19c70bc8b12214ae58f521025a3dc8f8534694ca65a65d4612678eff30ed60e154da9a41b27fd0518b25c4cf52ae6868
+```
+
+## Private and cheaper: taproot
+
+With taproot the recovery rule stays hidden until someone uses it. Your everyday payments look like any other and cost about as little as a transaction can.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * Taproot wallet with a recovery path
+ *
+ * The everyday key is not written here. It is the internal key of the taproot
+ * output, so normal spends need no script and look like any other
+ * single-signature payment. This contract is the one script in the tree: it
+ * lets a recovery key spend once the coins have sat still for about a year
+ * (52,560 blocks). Whoever holds the recovery key also needs this script and
+ * the everyday public key, or they cannot spend.
+ *
+ * Demo key: its private key is public, so anyone could take coins sent here.
+ * Replace it (see example/README.md).
+ */
+
+(sig_recovery: signature)
+{
+    older 52560;
+    return checksig(sig_recovery, "5bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407f");
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=taproot_recovery) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/taproot_recovery.bithoven)
+
+Your everyday key goes into the address, not into the contract:
+
+```js
+const payment = bitcoin.payments.p2tr({
+  internalPubkey: owner.publicKey.subarray(1), // the everyday key
+  scriptTree: { output: script }, // the recovery contract
+});
+```
+
+To spend with the everyday key, tweak it with the script's hash and sign. The witness is that one signature:
+
+```js
+const tweak = bitcoin.crypto.taggedHash("TapTweak", Buffer.concat([payment.internalPubkey, payment.hash]));
+const digest = tx.hashForWitnessV1(0, [payment.output], [value], bitcoin.Transaction.SIGHASH_DEFAULT);
+tx.setWitness(0, [owner.tweak(tweak).signSchnorr(digest)]);
+```
+
+To spend with the recovery key:
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Recovery | The recovery key, 52,560 blocks after the last move | version 2, `nSequence` = 52560 | `sig_recovery`, script, control block | 118 vB |
+
+Bithoven compiles it to this script (P2TR script path, 40 bytes):
+
+```script
+<52560> OP_CHECKSEQUENCEVERIFY OP_DROP
+<recovery's key> OP_CHECKSIG
+```
+
+Hex:
+
+```text
+0350cd00b275205bea44e107492a096522beb5345c30d3c77d0d31b773280b67ebb0a75d91407fac
+```
+
+## What your heirs need
+
+Write this down for them, and test it with a small amount first:
+
+1. The recovery key.
+2. The script, or the `.bithoven` file. The key alone is not enough.
+3. For the taproot version, also the **public** half of your everyday key. The script does not contain it, and nobody can spend with the script without it.
+4. The secret, if the contract uses one.
+5. The date from which the key works, and a short explanation or a person to ask.
+
+## Common mistakes
+
+- **Forgetting to check in.** After the delay, both keys work. If the recovery key is in the wrong hands by then, the coins are at risk.
+- **A delay above 65,535 blocks.** That is the limit of `older`, about 15 months. For longer, use `after` with a fixed date and move the coins to a new contract before it comes.
+- **Giving the heir the script but not the key, or the key but not the script.** They need both, and for taproot the everyday public key too.
+- **One clock for all coins.** Every deposit has its own. When you check in, move all of them.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/ -->
+
+# Two-factor bitcoin wallet with a time-out
+
+Every payment needs your key and a second one, held by a service that checks limits or asks you to confirm. If the service goes away, your key alone works after 90 days.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Two-factor wallet
+ *
+ * Spending takes the user's key and a co-signing service's key. If the service
+ * disappears, the user can spend alone 90 days (12,960 blocks) after the
+ * deposit confirms. The service can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the user and the service, at any time.
+(sig_user: signature, with_service: bool, sig_service: signature)
+// Path 2: the user alone, after 90 days.
+(sig_user: signature, with_service: bool)
+{
+    // Both paths need the user, so check that once, before the branch.
+    verify checksig(sig_user, "03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32");
+    if with_service {
+        return checksig(sig_service, "027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56a");
+    } else {
+        older 12960;
+        return true;
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=two_factor_wallet) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/two_factor_wallet.bithoven)
+
+## How it works
+
+Both paths need your signature, so the contract checks it once, before the `if`. That is also why `sig_user` comes first in both declarations: items used before a branch must be the same in every path below it.
+
+The service can block a payment, but it can never spend on its own. After 90 days it cannot even block.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| With the service | The user and the service, at any time | nothing special | `sig_service`, `01` (with_service is true), `sig_user`, script | 140 vB |
+| Alone | The user, 12,960 blocks after the deposit | version 2, `nSequence` = 12960 | empty (with_service is false), `sig_user`, script | 122 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 79 bytes):
+
+```script
+<user's key> OP_CHECKSIGVERIFY
+OP_IF
+    <service's key> OP_CHECKSIG
+OP_ELSE
+    <12960> OP_CHECKSEQUENCEVERIFY OP_DROP
+    OP_1
+OP_ENDIF
+```
+
+Hex:
+
+```text
+2103c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32ad6321027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56aac6702a032b2755168
+```
+
+## Keep the service in control
+
+After 90 days the second factor is gone for those coins. To keep it, move the coins to the same contract again, signed by you and the service, before the time is up. Each deposit has its own clock.
+
+## Variations
+
+- **Leave at a fixed date.** Replace `older 12960;` with `after 1893456000;` and all deposits open on the same day.
+- **A second key of your own.** If you hold both keys, for example on a hardware wallet and on a phone, this is a 2-of-2 that survives the loss of the second key. The first key works alone after 90 days, so make it the one that is harder to steal, and keep a backup of it: without it the coins are lost.
+
+## Common mistakes
+
+- **Making the delay too short.** A thief who has your key only has to wait. The delay must be longer than you need to notice and move the coins with the service's help.
+- **Testing only the happy path.** Try the path without the service on regtest, or with a small amount, before you rely on it.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/vault/ -->
+
+# Bitcoin vault script: what works without covenants
+
+A vault makes theft slow. Withdrawals wait a day, and during that day a key kept offline can cancel them. Bitcoin Script can do part of this. The rest needs a transaction signed in advance.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Vault: the unvaulting step
+ *
+ * Coins that arrive here wait a day (144 blocks) before the hot key can move
+ * them. During that day the cold key can take them back.
+ *
+ * The clock starts when the coins arrive, not when someone tries to withdraw.
+ * If you deposit straight into this contract, the hot key alone can spend
+ * after the first day, and nothing warns you. For a delay on every withdrawal,
+ * keep the coins elsewhere under the cold key and send them here with a
+ * transaction signed in advance: that transaction is the withdrawal request,
+ * and this contract is the waiting room.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the hot key, after a day.
+(withdraw: bool, sig_hot: signature)
+// Path 2: the cold key, at any time.
+(withdraw: bool, sig_cold: signature)
+{
+    if withdraw {
+        older 144;
+        return checksig(sig_hot, "03fe72d65cdb3c1ed2e7bec441b734f1e0ec5361aa5c36d4daf8b530905aed58fc");
+    } else {
+        return checksig(sig_cold, "03c24bcb36771b0684a28f604fe8b7b43586dc46cfa1c3095fc77812256f10ab5d");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=vault) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/vault.bithoven)
+
+## What this contract does and does not do
+
+The clock starts when coins **arrive**. It does not start when someone tries to withdraw. So if you store coins directly in this contract, the hot key alone can take them after the first day, and nothing warns you.
+
+Bitcoin Script cannot see where coins are going or notice that a withdrawal has started. Opcodes that could, such as OP_CHECKTEMPLATEVERIFY ([BIP-119](https://github.com/bitcoin/bips/blob/master/bip-0119.mediawiki)) and OP_CAT ([BIP-347](https://github.com/bitcoin/bips/blob/master/bip-0347.mediawiki)), are proposals and not active on Bitcoin (December 2026).
+
+## How to build a working vault
+
+Use this contract as a waiting room, not as storage:
+
+1. Keep the coins at an address that only the **cold key** controls.
+2. With the cold key, sign a transaction in advance that sends a fixed amount from storage to this contract. Give the signed transaction to the hot device, and put the cold key away.
+3. To withdraw, the hot device broadcasts it. The coins arrive here and the one-day clock starts.
+4. After a day, the hot key can send them on.
+5. If you did not start that withdrawal, use the cold key to take the coins back within the day.
+
+A thief with the hot key can start a withdrawal, but cannot finish one before you can react.
+
+This needs three things from you: someone or something must watch the chain every day, the cold key must be reachable within a day, and the prepared transaction needs a way to raise its fee later, for example a small extra output for child-pays-for-parent.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Withdraw | The hot key, 144 blocks after the coins arrive | version 2, `nSequence` = 144 | `sig_hot`, `01` (withdraw is true), script | 122 vB |
+| Take back | The cold key, at any time | nothing special | `sig_cold`, empty (withdraw is false), script | 121 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 78 bytes):
+
+```script
+OP_IF
+    <144> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <hot's key> OP_CHECKSIG
+OP_ELSE
+    <cold's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63029000b2752103fe72d65cdb3c1ed2e7bec441b734f1e0ec5361aa5c36d4daf8b530905aed58fcac672103c24bcb36771b0684a28f604fe8b7b43586dc46cfa1c3095fc77812256f10ab5dac68
+```
+
+## Common mistakes
+
+- **Using the contract as a savings address.** See above: after one day it is an ordinary hot wallet.
+- **Keeping the two keys together.** The cold key must be somewhere the thief of the hot key cannot reach.
+- **A delay shorter than your weekend.** Choose the longest time you could be away from your alarms.
+
+## A simpler choice
+
+If you want two people or two devices to approve every payment, a [2-of-3 multisig](https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig.md) or a [two-factor wallet](https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md) is easier to run than a vault.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/ -->
+
+# 2-of-3 bitcoin escrow script with a timeout
+
+A buyer pays into the contract. Buyer and seller release the money together. If they disagree, an arbiter sides with one of them. The arbiter alone can never take the money.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * 2-of-3 escrow with a timeout
+ *
+ * Any two of buyer, seller and arbiter can move the coins at any time. From 90
+ * days (12,960 blocks) after the deposit confirms, the buyer can also take them
+ * back alone. That covers an arbiter who disappears, but it does not depend on
+ * a dispute: the seller must be paid before then.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: any two of the three.
+(two_agree: bool, sig_buyer: signature, sig_seller: signature, sig_arbiter: signature)
+// Path 2: the buyer alone, after 90 days.
+(two_agree: bool, sig_buyer: signature)
+{
+    if two_agree {
+        return checksig[2,
+            (sig_buyer, "038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a"),
+            (sig_seller, "02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053"),
+            (sig_arbiter, "02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4")
+        ];
+    } else {
+        older 12960;
+        return checksig(sig_buyer, "038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=escrow_timeout) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/escrow_timeout.bithoven)
+
+## How it works
+
+| Situation | Who signs |
+|---|---|
+| The goods arrive | Buyer and seller |
+| The buyer is right in a dispute | Buyer and arbiter |
+| The seller is right in a dispute | Seller and arbiter |
+| 90 days have passed, whatever happened | The buyer alone |
+
+The last row is there in case the arbiter disappears, but the script cannot tell why the time has passed. The seller must be paid before the 90 days are over, because after that the buyer can take the money without anyone's agreement. The delay counts from the deposit, so choose it with the delivery time in mind.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Buyer and seller | Buyer and seller agree, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_seller`, `sig_buyer`, `01` (two_agree is true), script | 158 vB |
+| Buyer and arbiter | The arbiter sides with the buyer, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_arbiter`, `sig_buyer`, `01` (two_agree is true), script | 158 vB |
+| Seller and arbiter | The arbiter sides with the seller, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_arbiter`, `sig_seller`, `01` (two_agree is true), script | 158 vB |
+| Buyer alone | The buyer, 12,960 blocks after the deposit | version 2, `nSequence` = 12960 | `sig_buyer`, empty (two_agree is false), script | 139 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 148 bytes):
+
+```script
+OP_IF
+    OP_2 <arbiter's key> <seller's key> <buyer's key> OP_3 OP_CHECKMULTISIG
+OP_ELSE
+    <12960> OP_CHECKSEQUENCEVERIFY OP_DROP
+    <buyer's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+63522102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c42102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db3305321038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a53ae6702a032b27521038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591aac68
+```
+
+## Variation: a refund that has to wait
+
+In this version the seller and the arbiter can release the money at any time, but a refund through the arbiter is possible only after 30 days. It branches on the signatures instead of a flag.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Escrow with an arbiter
+ *
+ *   - Buyer and seller together: any time.
+ *   - Buyer and arbiter (refund): once the deposit is 30 days old.
+ *   - Seller and arbiter (release): any time.
+ *
+ * The script branches on the signatures themselves instead of a flag. To take
+ * the else side of `if checksig(..)`, give an empty item in place of that
+ * signature.
+ *
+ * If the arbiter disappears and the other two disagree, the coins are stuck.
+ * escrow_timeout.bithoven avoids that.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: buyer and seller.
+(sig_buyer: signature, sig_seller: signature)
+// Path 2: buyer and arbiter. sig_seller is empty here.
+(sig_buyer: signature, sig_seller: signature, sig_arbiter: signature)
+// Path 3: seller and arbiter. sig_buyer is empty here.
+(sig_buyer: signature, sig_seller: signature, sig_arbiter: signature)
+{
+    if checksig(sig_buyer, "038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591a") {
+        if checksig(sig_seller, "02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053") {
+            return true;
+        } else {
+            // 4,320 blocks: about 30 days.
+            older 4320;
+            return checksig(sig_arbiter, "02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4");
+        }
+    } else {
+        verify checksig(sig_seller, "02e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053");
+        return checksig(sig_arbiter, "02899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4");
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=escrow) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/escrow.bithoven)
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Buyer and seller | Buyer and seller agree, at any time | nothing special | `sig_seller`, `sig_buyer`, script | 167 vB |
+| Buyer and arbiter | Refund, 4,320 blocks after the deposit | version 2, `nSequence` = 4320 | `sig_arbiter`, empty (no sig_seller), `sig_buyer`, script | 167 vB |
+| Seller and arbiter | Release, at any time | nothing special | `sig_arbiter`, `sig_seller`, empty (no sig_buyer), script | 167 vB |
+
+Bithoven compiles it to this script (P2WSH, 187 bytes):
+
+```script
+<buyer's key> OP_CHECKSIG
+OP_IF
+    <seller's key> OP_CHECKSIG
+    OP_IF
+        OP_1
+    OP_ELSE
+        <4320> OP_CHECKSEQUENCEVERIFY OP_DROP
+        <arbiter's key> OP_CHECKSIG
+    OP_ENDIF
+OP_ELSE
+    <seller's key> OP_CHECKSIGVERIFY
+    <arbiter's key> OP_CHECKSIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+21038639c7141c3c511b5d99bd0d099980e5a2d7f913feb4e62a725ccf0090b6591aac632102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053ac63516702e010b2752102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4ac68672102e229713dc0df521056b53ccebb2a530a6df37cb2937363f9569bd60f1db33053ad2102899adace76f64c1468d63c0d16be6c8d84f425b70e3ba6bad08ec441175924c4ac68
+```
+
+There is no path for one person alone, so if the arbiter disappears during a dispute, the money is stuck. The first contract avoids that.
+
+## Common mistakes
+
+- **Trusting the arbiter with too much.** The arbiter cannot steal alone, but can work with one side against the other. Choose someone both sides accept.
+- **An arbiter who does not know.** The arbiter needs the script to sign. Give it to them when the deal starts, not when the dispute does.
+- **No agreement on the fee.** Both signers must sign the same transaction, including its fee and the arbiter's share. Agree on that in advance.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/ -->
+
+# Bitcoin vesting script with clawback
+
+The employee gets the coins on a fixed date. If they leave before, the company and an independent trustee can take the coins back together.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+/*
+ * Vesting with clawback
+ *
+ * The employee can take the coins from 2030-01-01. If they leave before that,
+ * the company and an independent trustee can take the coins back together.
+ *
+ * A timelock opens a path; it never closes one. The clawback still works after
+ * 2030-01-01, so the trustee must refuse to sign from then on, and the
+ * employee should move the coins soon after the date.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */
+
+// Path 1: the employee, from 2030-01-01.
+(vested: bool, sig_employee: signature)
+// Path 2: company and trustee, at any time.
+(vested: bool, sig_company: signature, sig_trustee: signature)
+{
+    if vested {
+        after 1893456000;
+        return checksig(sig_employee, "028fd013b75e1db04cfe200a29e873bb90e869ab851ee7a783356ab75a3303bf53");
+    } else {
+        return checksig[2,
+            (sig_company, "02a839d8c9f03f666ad0778e829e17e5483d34786807e6a579b591ba2f20a24775"),
+            (sig_trustee, "02fbca276963a5971ee0e901ca934da6be4293283c34fbfd8f0cdb28daccbf7e41")
+        ];
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=vesting) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/vesting.bithoven)
+
+## The clawback does not expire
+
+A timelock opens a path. It never closes one. So after the vesting date the clawback path still works, and the first transaction to confirm wins. Two things protect the employee:
+
+- **The trustee** must refuse to sign a clawback after the date. That is why the company cannot do it alone.
+- **The employee** should move the coins soon after the date.
+
+If the employee should never lose the coins once the date is set, leave out the second path. It is then a plain [timelock](https://bithoven-lang.github.io/bithoven/docs/contracts/timelock.md).
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Vested | The employee, from 1 January 2030 | `nLockTime` ≥ 1893456000, `nSequence` below `0xffffffff` | `sig_employee`, `01` (vested is true), script | 131 vB |
+| Clawback | The company and the trustee, at any time | nothing special | empty (extra item for `OP_CHECKMULTISIG`), `sig_trustee`, `sig_company`, empty (vested is false), script | 149 vB |
+
+## Compiled script
+
+Bithoven compiles it to this script (P2WSH, 116 bytes):
+
+```script
+OP_IF
+    <1893456000> OP_CHECKLOCKTIMEVERIFY OP_DROP
+    <employee's key> OP_CHECKSIG
+OP_ELSE
+    OP_2 <trustee's key> <company's key> OP_2 OP_CHECKMULTISIG
+OP_ENDIF
+```
+
+Hex:
+
+```text
+630480d8db70b17521028fd013b75e1db04cfe200a29e873bb90e869ab851ee7a783356ab75a3303bf53ac67522102fbca276963a5971ee0e901ca934da6be4293283c34fbfd8f0cdb28daccbf7e412102a839d8c9f03f666ad0778e829e17e5483d34786807e6a579b591ba2f20a2477552ae68
+```
+
+## Monthly vesting
+
+Use one deposit per month, each with its own date. This makes the timing visible on the blockchain, and a clawback takes only what has not vested yet. In JavaScript, fill in the date for each one:
+
+```js
+const dates = [0, 1, 2, 3].map((month) => Date.UTC(2030, month, 1) / 1000);
+const contracts = dates.map((date) => source.replace("after 1893456000;", `after ${date};`));
+```
+
+## Common mistakes
+
+- **Counting from the wrong moment.** `after` is a fixed date for everyone. `older` would count from the block that confirms the deposit.
+- **A trustee who depends on the company.** Then the company controls both clawback keys.
+
+---
+
+<!-- https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/ -->
+
+# Bitcoin bet settled by an oracle
+
+Bitcoin Script cannot look up a score or a price. An oracle can bring the answer by revealing a secret: one secret for each outcome, with the hashes fixed in advance.
+
+```bithoven
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+/*
+ * Bet settled by an oracle
+ *
+ * Alice bets on outcome A and Bob on outcome B. Before the event, an oracle
+ * picks two random secrets, one per outcome, and publishes their hashes. After
+ * the event it reveals the secret of the outcome that happened.
+ *
+ *   - Outcome A: Alice takes the coins with secret A.
+ *   - Outcome B: Bob takes the coins with secret B.
+ *   - No answer: Alice and Bob together can take the coins back after 30 days.
+ *
+ * Both of them must trust the oracle: it can reveal the wrong secret, both, or
+ * neither. The delays count from the deposit: 1,008 blocks is about 7 days and
+ * 4,320 blocks about 30.
+ *
+ * Demo keys and hashes: the private keys and the secrets are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */
+
+// Path 1: outcome A, Alice wins.
+(secret_a: string, sig_alice: signature)
+// Path 2: outcome B, Bob wins. secret_a is empty here.
+(secret_a: string, secret_b: string, sig_bob: signature)
+// Path 3: no answer. secret_a and secret_b are empty here.
+(secret_a: string, secret_b: string, sig_alice: signature, sig_bob: signature)
+{
+    older 1008;
+    if sha256(secret_a) == "60735c5192fbeec7d80220ae1c3663aabd821d5e4e459971edefcc132ed8c44f" {
+        return checksig(sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+    } else {
+        if sha256(secret_b) == "0340b49e25c05ebed180621d8d723d8fb8fb5c8ef0e2357337870ae28816167d" {
+            return checksig(sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+        } else {
+            older 4320;
+            verify checksig(sig_alice, "be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84");
+            return checksig(sig_bob, "bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933");
+        }
+    }
+}
+```
+
+[Open in the web IDE](https://bithoven-lang.github.io/bithoven/ide/?example=prediction_market) · [Source file](https://github.com/ChrisCho-H/bithoven/blob/main/example/prediction_market.bithoven)
+
+## How it works
+
+1. The oracle makes two random 32-byte secrets, A and B, and publishes their hashes.
+2. Alice and Bob build the contract with the hashes and pay into it together, in one transaction.
+3. After the event the oracle publishes the secret for the outcome that happened.
+4. The winner takes the money with that secret and their own signature.
+5. If the oracle stays silent, Alice and Bob can sign together after 30 days and split the money.
+
+## Who has to be trusted
+
+Both people trust the oracle completely:
+
+- It can reveal the wrong secret.
+- It can reveal both secrets. Then the first confirmed transaction wins.
+- It can stay silent. Then Alice and Bob have to agree on a split.
+
+The oracle cannot take the money, because every path needs Alice's or Bob's signature. To depend less on one oracle, ask for secrets from two, and require both.
+
+## How to spend it
+
+| Path | Who and when | Transaction needs | Witness items, in order | Size, 1 input and 1 output |
+|---|---|---|---|---|
+| Outcome A | Alice with secret A, 1,008 blocks after the deposit | version 2, `nSequence` = 1008 | `sig_alice`, `secret_a` (the secret), script, control block | 173 vB |
+| Outcome B | Bob with secret B, 1,008 blocks after the deposit | version 2, `nSequence` = 1008 | `sig_bob`, `secret_b` (the secret), empty (no secret_a), script, control block | 174 vB |
+| No answer | Alice and Bob together, 4,320 blocks after the deposit | version 2, `nSequence` = 4320 | `sig_bob`, `sig_alice`, empty (no secret_b), empty (no secret_a), script, control block | 182 vB |
+
+A path that skips a secret still needs an item for it. Give an empty one.
+
+## Compiled script
+
+Bithoven compiles it to this script (P2TR script path, 228 bytes):
+
+```script
+<1008> OP_CHECKSEQUENCEVERIFY OP_DROP
+OP_SHA256 OP_TOALTSTACK <hash of secret_a> OP_FROMALTSTACK OP_SWAP OP_EQUAL OP_IF
+    <alice's key> OP_CHECKSIG
+OP_ELSE
+    OP_SHA256 OP_TOALTSTACK <hash of secret_b> OP_FROMALTSTACK OP_SWAP OP_EQUAL OP_IF
+        <bob's key> OP_CHECKSIG
+    OP_ELSE
+        <4320> OP_CHECKSEQUENCEVERIFY OP_DROP
+        <alice's key> OP_CHECKSIGVERIFY
+        <bob's key> OP_CHECKSIG
+    OP_ENDIF
+OP_ENDIF
+```
+
+Hex:
+
+```text
+02f003b275a86b2060735c5192fbeec7d80220ae1c3663aabd821d5e4e459971edefcc132ed8c44f6c7c876320be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac67a86b200340b49e25c05ebed180621d8d723d8fb8fb5c8ef0e2357337870ae28816167d6c7c876320bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac6702e010b27520be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ad20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac6868
+```
+
+## Common mistakes
+
+- **Paying in one after the other.** The first to pay is at risk if the second never does. Build one transaction with inputs from both and sign it together.
+- **An event later than the delays.** Both delays count from the deposit. If the event is in three weeks, 1,008 blocks (a week) is too short to protect against an early reveal, and the 30 days leave little time to settle. Choose them for your event.
+- **Alice's or Bob's key as the taproot internal key.** Its owner could take everything at any time, without the oracle. Use [the key that has no known private key](https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md#taproot).
+- **Reusing the oracle's hashes.** Once a secret is public it settles every contract that uses it.

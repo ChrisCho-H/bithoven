@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spend a Bitcoin contract with Node.js | Bithoven</title>
+<meta name="description" content="Compile, fund and spend a P2WSH or taproot contract with JavaScript and bitcoinjs-lib. Complete programs that run on a local Bitcoin Core node.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Spend a Bitcoin contract with Node.js">
+<meta property="og:description" content="Compile, fund and spend a P2WSH or taproot contract with JavaScript and bitcoinjs-lib. Complete programs that run on a local Bitcoin Core node.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Spend a Bitcoin contract with Node.js","description":"Compile, fund and spend a P2WSH or taproot contract with JavaScript and bitcoinjs-lib. Complete programs that run on a local Bitcoin Core node.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Spend a contract (Node.js)","item":"https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/" aria-current="page">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Spend a Bitcoin contract with Node.js</h1>
+<p>This program compiles an HTLC, sends coins to it and spends them both ways, on a private test network on your own computer. The coins are worthless, so you can break things.</p>
+<h2 id="run-it">Run it</h2>
+<p>You need Node.js 20 or later and <a href="https://bitcoincore.org/en/download/">Bitcoin Core</a>.</p>
+<pre class="code" data-language="bash"><code>git clone https://github.com/ChrisCho-H/bithoven
+cd bithoven/example/nodejs
+npm install
+bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo
+npm run htlc</code></pre>
+<p>You should see something like this:</p>
+<pre class="code" data-language="text"><code>contract address   bcrt1qfdz678hk2es97p8mlekpvq4eqvcwnv98wn2w553ygdh6qwrqs9wsnx62z4
+Bob claims         ec9fa8adda3a2201292198340c6960f92ce9958071556719a2f3755d6267d7bf
+Alice, too early   non-BIP68-final
+Alice, 10 blocks   807199db5357f1415794d688f98c3849138efdb942eb75b951660960e42c685f</code></pre>
+<p>Bob claimed one deposit with the secret. Alice&#39;s refund of the other was refused while the deposit was too young, and accepted after 10 blocks.</p>
+<h2 id="the-program">The program</h2>
+<pre class="code" data-language="js"><code><span class="comment">// Compile, fund and spend an HTLC on a local Bitcoin Core node.</span>
+<span class="comment">//</span>
+<span class="comment">//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo</span>
+<span class="comment">//   npm install</span>
+<span class="comment">//   npm run htlc</span>
+<span class="comment">//</span>
+<span class="comment">// The contract gets two deposits. Bob claims the first one with the secret.</span>
+<span class="comment">// Alice takes the second one back after the timeout, but not before it.</span>
+
+<span class="keyword">import</span> { createHash, randomBytes } <span class="keyword">from</span> <span class="string">&quot;node:crypto&quot;</span>;
+<span class="keyword">import</span> * as ecc <span class="keyword">from</span> <span class="string">&quot;@bitcoinerlab/secp256k1&quot;</span>;
+<span class="keyword">import</span> * as bitcoin <span class="keyword">from</span> <span class="string">&quot;bitcoinjs-lib&quot;</span>;
+<span class="keyword">import</span> { compile_program } <span class="keyword">from</span> <span class="string">&quot;bithoven&quot;</span>;
+<span class="keyword">import</span> { ECPairFactory } <span class="keyword">from</span> <span class="string">&quot;ecpair&quot;</span>;
+<span class="keyword">import</span> { check, deposit, mine, prepareWallet, rpc } <span class="keyword">from</span> <span class="string">&quot;./regtest.mjs&quot;</span>;
+
+<span class="keyword">const</span> network = bitcoin.networks.regtest;
+<span class="keyword">const</span> { SIGHASH_ALL } = bitcoin.Transaction;
+<span class="keyword">const</span> ECPair = ECPairFactory(ecc);
+<span class="keyword">const</span> sha256 = (data) =&gt; createHash(<span class="string">&quot;sha256&quot;</span>).update(data).digest();
+<span class="keyword">const</span> hex = (bytes) =&gt; Buffer.<span class="keyword">from</span>(bytes).toString(<span class="string">&quot;hex&quot;</span>);
+
+<span class="comment">// 1. Two keys and a random 32-byte secret.</span>
+<span class="keyword">const</span> alice = ECPair.makeRandom({ network });
+<span class="keyword">const</span> bob = ECPair.makeRandom({ network });
+<span class="keyword">const</span> secret = randomBytes(<span class="number">32</span>);
+
+<span class="comment">// 2. The contract. Bithoven has no parameters, so put the values in as text.</span>
+<span class="keyword">const</span> source = <span class="string">`
+pragma bithoven version 0.1.0;
+pragma bithoven target segwit;
+
+(refund: bool, sig_alice: signature)
+(refund: bool, preimage: string, sig_bob: signature)
+{
+    if refund {
+        older 10;
+        return checksig(sig_alice, &quot;${hex(alice.publicKey)}&quot;);
+    } else {
+        verify sha256(sha256(preimage)) == &quot;${hex(sha256(sha256(secret)))}&quot;;
+        return checksig(sig_bob, &quot;${hex(bob.publicKey)}&quot;);
+    }
+}`</span>;
+
+<span class="comment">// 3. Compile it and get the address. Keep the script: the address is only its</span>
+<span class="comment">//    hash, and nobody can spend the coins without the script itself.</span>
+<span class="keyword">const</span> script = Buffer.<span class="keyword">from</span>(compile_program(source).bytes);
+<span class="keyword">const</span> { address } = bitcoin.payments.p2wsh({ redeem: { output: script }, network });
+console.log(<span class="string">&quot;contract address  &quot;</span>, address);
+
+<span class="comment">// 4. Build a transaction that spends one deposit. `items` lists the witness items</span>
+<span class="comment">//    in the order the contract declares them.</span>
+<span class="keyword">function</span> spend(coin, { to, sequence, items }) {
+  <span class="keyword">const</span> tx = <span class="keyword">new</span> bitcoin.Transaction();
+  tx.version = <span class="number">2</span>; <span class="comment">// `older` needs version 2</span>
+  tx.addInput(Buffer.<span class="keyword">from</span>(coin.txid, <span class="string">&quot;hex&quot;</span>).reverse(), coin.vout, sequence);
+  tx.addOutput(bitcoin.address.toOutputScript(to, network), coin.value - <span class="number">500n</span>);
+
+  <span class="keyword">const</span> sign = (key) =&gt; {
+    <span class="keyword">const</span> digest = tx.hashForWitnessV0(<span class="number">0</span>, script, coin.value, SIGHASH_ALL);
+    <span class="keyword">return</span> bitcoin.script.signature.encode(key.sign(digest), SIGHASH_ALL);
+  };
+
+  <span class="comment">// The first declared item is the top of the stack, so it goes last, right</span>
+  <span class="comment">// before the script.</span>
+  tx.setWitness(<span class="number">0</span>, [...items(sign).reverse(), script]);
+  <span class="keyword">return</span> tx.toHex();
+}
+
+<span class="keyword">const</span> TRUE = Buffer.<span class="keyword">from</span>([<span class="number">1</span>]);
+<span class="keyword">const</span> FALSE = Buffer.alloc(<span class="number">0</span>);
+
+<span class="keyword">await</span> prepareWallet();
+<span class="keyword">const</span> to = <span class="keyword">await</span> rpc(<span class="string">&quot;getnewaddress&quot;</span>);
+
+<span class="comment">// 5. Bob claims the first deposit with the secret.</span>
+<span class="keyword">const</span> claim = spend(<span class="keyword">await</span> deposit(address, <span class="number">100_000</span>), {
+  to,
+  sequence: <span class="number">0xfffffffd</span>,
+  items: (sign) =&gt; [FALSE, secret, sign(bob)],
+});
+console.log(<span class="string">&quot;Bob claims        &quot;</span>, <span class="keyword">await</span> rpc(<span class="string">&quot;sendrawtransaction&quot;</span>, claim));
+
+<span class="comment">// 6. Alice takes the second deposit back. Her transaction is the same before and</span>
+<span class="comment">//    after the timeout: nSequence says how many blocks the deposit must have.</span>
+<span class="keyword">const</span> refund = spend(<span class="keyword">await</span> deposit(address, <span class="number">100_000</span>), {
+  to,
+  sequence: <span class="number">10</span>,
+  items: (sign) =&gt; [TRUE, sign(alice)],
+});
+console.log(<span class="string">&quot;Alice, too early  &quot;</span>, <span class="keyword">await</span> check(refund));
+<span class="keyword">await</span> mine(<span class="number">9</span>);
+console.log(<span class="string">&quot;Alice, 10 blocks  &quot;</span>, <span class="keyword">await</span> rpc(<span class="string">&quot;sendrawtransaction&quot;</span>, refund));
+<span class="keyword">await</span> mine(<span class="number">1</span>);</code></pre>
+<p>It uses a few small functions to talk to the node:</p>
+<pre class="code" data-language="js"><code><span class="comment">// Small helpers for a local Bitcoin Core node in regtest mode, where you mine</span>
+<span class="comment">// your own blocks and the coins are worthless. Start one with:</span>
+<span class="comment">//</span>
+<span class="comment">//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo</span>
+
+<span class="keyword">const</span> NODE = process.env.BITCOIN_RPC ?? <span class="string">&quot;http://127.0.0.1:18443&quot;</span>;
+<span class="keyword">const</span> LOGIN = process.env.BITCOIN_RPC_LOGIN ?? <span class="string">&quot;demo:demo&quot;</span>;
+<span class="keyword">const</span> WALLET = <span class="string">&quot;bithoven-demo&quot;</span>;
+
+<span class="keyword">export</span> <span class="keyword">async</span> <span class="keyword">function</span> rpc(method, ...params) {
+  <span class="keyword">const</span> response = <span class="keyword">await</span> fetch(<span class="string">`${NODE}/wallet/${WALLET}`</span>, {
+    method: <span class="string">&quot;POST&quot;</span>,
+    headers: { authorization: <span class="string">&quot;Basic &quot;</span> + Buffer.<span class="keyword">from</span>(LOGIN).toString(<span class="string">&quot;base64&quot;</span>) },
+    body: JSON.stringify({ method, params }),
+  });
+  <span class="keyword">if</span> (response.status === <span class="number">401</span>) <span class="keyword">throw</span> <span class="keyword">new</span> Error(<span class="string">&quot;wrong user or password for the node&quot;</span>);
+  <span class="keyword">const</span> { result, error } = <span class="keyword">await</span> response.json();
+  <span class="keyword">if</span> (error) <span class="keyword">throw</span> <span class="keyword">new</span> Error(<span class="string">`${method}: ${error.message}`</span>);
+  <span class="keyword">return</span> result;
+}
+
+<span class="comment">/** Makes sure the node has a wallet with coins to spend. */</span>
+<span class="keyword">export</span> <span class="keyword">async</span> <span class="keyword">function</span> prepareWallet() {
+  <span class="keyword">if</span> (!(<span class="keyword">await</span> rpc(<span class="string">&quot;listwallets&quot;</span>)).includes(WALLET)) {
+    <span class="keyword">const</span> { wallets } = <span class="keyword">await</span> rpc(<span class="string">&quot;listwalletdir&quot;</span>);
+    <span class="keyword">const</span> exists = wallets.some(({ name }) =&gt; name === WALLET);
+    <span class="keyword">await</span> rpc(exists ? <span class="string">&quot;loadwallet&quot;</span> : <span class="string">&quot;createwallet&quot;</span>, WALLET);
+  }
+  <span class="keyword">if</span> ((<span class="keyword">await</span> rpc(<span class="string">&quot;getbalance&quot;</span>)) &lt; <span class="number">1</span>) <span class="keyword">await</span> mine(<span class="number">101</span>);
+}
+
+<span class="keyword">export</span> <span class="keyword">async</span> <span class="keyword">function</span> mine(blocks) {
+  <span class="keyword">await</span> rpc(<span class="string">&quot;generatetoaddress&quot;</span>, blocks, <span class="keyword">await</span> rpc(<span class="string">&quot;getnewaddress&quot;</span>));
+}
+
+<span class="comment">/** Sends coins to `address`, confirms them, and returns the new output. */</span>
+<span class="keyword">export</span> <span class="keyword">async</span> <span class="keyword">function</span> deposit(address, sats) {
+  <span class="keyword">const</span> txid = <span class="keyword">await</span> rpc(<span class="string">&quot;sendtoaddress&quot;</span>, address, sats / 1e8);
+  <span class="keyword">await</span> mine(<span class="number">1</span>);
+  <span class="keyword">const</span> { decoded } = <span class="keyword">await</span> rpc(<span class="string">&quot;gettransaction&quot;</span>, txid, true, true);
+  <span class="keyword">const</span> vout = decoded.vout.findIndex((o) =&gt; o.scriptPubKey.address === address);
+  <span class="keyword">return</span> { txid, vout, value: BigInt(sats) };
+}
+
+<span class="comment">/** Asks the node whether it would relay a transaction. Returns &quot;ok&quot; or the reason. */</span>
+<span class="keyword">export</span> <span class="keyword">async</span> <span class="keyword">function</span> check(hex) {
+  <span class="keyword">const</span> [answer] = <span class="keyword">await</span> rpc(<span class="string">&quot;testmempoolaccept&quot;</span>, [hex]);
+  <span class="keyword">return</span> answer.allowed ? <span class="string">&quot;ok&quot;</span> : answer[<span class="string">&quot;reject-reason&quot;</span>];
+}</code></pre>
+<h2 id="the-rules-that-matter">The rules that matter</h2>
+<ol>
+<li><strong>The witness is the declaration upside down.</strong> The first declared item is the top of the stack, so it goes last, just before the script.</li>
+<li><strong>Booleans:</strong> <code>true</code> is the byte <code>01</code>, <code>false</code> is an empty item.</li>
+<li><strong><code>older n</code></strong> needs transaction version 2 and the input&#39;s <code>nSequence</code> set to <code>n</code>.</li>
+<li><strong><code>after n</code></strong> needs <code>nLockTime</code> of at least <code>n</code> and <code>nSequence</code> below <code>0xffffffff</code>.</li>
+<li><strong>Keep the script.</strong> The address holds only its hash. For taproot, keep the internal public key too.</li>
+</ol>
+<p>If the node refuses your transaction, look up its answer in <a href="../../guides/broadcast-errors/">broadcast errors</a>.</p>
+<h2 id="use-your-own-keys">Use your own keys</h2>
+<p>The keys and secrets in the example contracts are public. Anyone could take coins that you send to them.</p>
+<p>Bithoven has no parameters: a contract is text, and your values go into the text. That is what the template string in the program does. To do the same with one of the example files:</p>
+<pre class="code" data-language="js"><code><span class="keyword">import</span> fs <span class="keyword">from</span> <span class="string">&quot;node:fs&quot;</span>;
+<span class="keyword">import</span> { randomBytes } <span class="keyword">from</span> <span class="string">&quot;node:crypto&quot;</span>;
+<span class="keyword">import</span> { compile_program } <span class="keyword">from</span> <span class="string">&quot;bithoven&quot;</span>;
+
+<span class="keyword">const</span> source = fs
+  .readFileSync(<span class="string">&quot;htlc.bithoven&quot;</span>, <span class="string">&quot;utf8&quot;</span>)
+  .replaceAll(<span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>, alicePublicKey)
+  .replaceAll(<span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>, bobPublicKey)
+  .replaceAll(<span class="string">&quot;c8d0543b82e2e9abab47e07687f5f74bb2e989081c113bc3739c63742a98e666&quot;</span>, hashOfYourSecret);
+
+<span class="keyword">const</span> { hex } = compile_program(source).to_object();</code></pre>
+<ul>
+<li><strong>Public keys:</strong> 33 bytes in hex, starting with <code>02</code> or <code>03</code>, for <code>segwit</code> and <code>legacy</code>. For <code>taproot</code>, leave out the first byte.</li>
+<li><strong>Secrets:</strong> 32 random bytes. Hash the bytes, not their hex text, in the same way as the contract: <code>htlc.bithoven</code> uses SHA-256 twice.</li>
+<li><strong>Private keys</strong> never go into a contract.</li>
+</ul>
+<h2 id="taproot">Taproot</h2>
+<p>A taproot spend has one more item, the control block, and one witness item for every key of a multisig, empty for whoever does not sign. The output also has an internal key, and whoever holds its private key can spend without the script. If only the script should be able to spend, use the key without a known private key from <a href="https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki">BIP-341</a>, as this program does:</p>
+<pre class="code" data-language="js"><code><span class="comment">// Compile, fund and spend a 2-of-3 taproot multisig on a local Bitcoin Core node.</span>
+<span class="comment">//</span>
+<span class="comment">//   bitcoind -regtest -daemonwait -fallbackfee=0.0001 -rpcuser=demo -rpcpassword=demo</span>
+<span class="comment">//   npm install</span>
+<span class="comment">//   npm run taproot</span>
+
+<span class="keyword">import</span> * as ecc <span class="keyword">from</span> <span class="string">&quot;@bitcoinerlab/secp256k1&quot;</span>;
+<span class="keyword">import</span> * as bitcoin <span class="keyword">from</span> <span class="string">&quot;bitcoinjs-lib&quot;</span>;
+<span class="keyword">import</span> { compile_program } <span class="keyword">from</span> <span class="string">&quot;bithoven&quot;</span>;
+<span class="keyword">import</span> { ECPairFactory } <span class="keyword">from</span> <span class="string">&quot;ecpair&quot;</span>;
+<span class="keyword">import</span> { deposit, mine, prepareWallet, rpc } <span class="keyword">from</span> <span class="string">&quot;./regtest.mjs&quot;</span>;
+
+bitcoin.initEccLib(ecc);
+<span class="keyword">const</span> network = bitcoin.networks.regtest;
+<span class="keyword">const</span> ECPair = ECPairFactory(ecc);
+<span class="keyword">const</span> hex = (bytes) =&gt; Buffer.<span class="keyword">from</span>(bytes).toString(<span class="string">&quot;hex&quot;</span>);
+
+<span class="comment">// 1. Three keys. Taproot keys are 32 bytes: the public key without its first byte.</span>
+<span class="keyword">const</span> [alice, bob, carol] = [<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>].map(() =&gt; ECPair.makeRandom({ network }));
+<span class="keyword">const</span> xonly = (key) =&gt; hex(key.publicKey.subarray(<span class="number">1</span>));
+
+<span class="comment">// 2. The contract.</span>
+<span class="keyword">const</span> source = <span class="string">`
+pragma bithoven version 0.1.0;
+pragma bithoven target taproot;
+
+(sig_alice: signature, sig_bob: signature, sig_carol: signature)
+{
+    return checksig[2,
+        (sig_alice, &quot;${xonly(alice)}&quot;),
+        (sig_bob, &quot;${xonly(bob)}&quot;),
+        (sig_carol, &quot;${xonly(carol)}&quot;)
+    ];
+}`</span>;
+<span class="keyword">const</span> script = Buffer.<span class="keyword">from</span>(compile_program(source).bytes);
+
+<span class="comment">// 3. Put the script in a taproot output. A taproot output can also be spent with</span>
+<span class="comment">//    its internal key. This one has no known private key (it comes from BIP-341),</span>
+<span class="comment">//    so the script is the only way to spend.</span>
+<span class="keyword">const</span> NO_KEY = <span class="string">&quot;50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0&quot;</span>;
+<span class="keyword">const</span> leaf = { output: script, version: <span class="number">0xc0</span> };
+<span class="keyword">const</span> payment = bitcoin.payments.p2tr({
+  internalPubkey: Buffer.<span class="keyword">from</span>(NO_KEY, <span class="string">&quot;hex&quot;</span>),
+  scriptTree: leaf,
+  redeem: { output: script, redeemVersion: leaf.version },
+  network,
+});
+<span class="keyword">const</span> controlBlock = payment.witness.at(-<span class="number">1</span>);
+console.log(<span class="string">&quot;contract address  &quot;</span>, payment.address);
+
+<span class="keyword">await</span> prepareWallet();
+<span class="keyword">const</span> coin = <span class="keyword">await</span> deposit(payment.address, <span class="number">100_000</span>);
+
+<span class="comment">// 4. Alice and Carol sign.</span>
+<span class="keyword">const</span> tx = <span class="keyword">new</span> bitcoin.Transaction();
+tx.version = <span class="number">2</span>;
+tx.addInput(Buffer.<span class="keyword">from</span>(coin.txid, <span class="string">&quot;hex&quot;</span>).reverse(), coin.vout, <span class="number">0xfffffffd</span>);
+<span class="keyword">const</span> to = bitcoin.address.toOutputScript(<span class="keyword">await</span> rpc(<span class="string">&quot;getnewaddress&quot;</span>), network);
+tx.addOutput(to, coin.value - <span class="number">500n</span>);
+
+<span class="keyword">const</span> sign = (key) =&gt; {
+  <span class="keyword">const</span> digest = tx.hashForWitnessV1(
+    <span class="number">0</span>,
+    [payment.output],
+    [coin.value],
+    bitcoin.Transaction.SIGHASH_DEFAULT,
+    bitcoin.crypto.taggedHash(<span class="string">&quot;TapLeaf&quot;</span>, serializeLeaf(leaf)),
+  );
+  <span class="keyword">return</span> Buffer.<span class="keyword">from</span>(ecc.signSchnorr(digest, key.privateKey));
+};
+
+<span class="comment">// 5. One witness item per key: a signature, or an empty item for whoever does not</span>
+<span class="comment">//    sign. The first declared item goes last, then the script and control block.</span>
+<span class="keyword">const</span> items = [sign(alice), Buffer.alloc(<span class="number">0</span>), sign(carol)];
+tx.setWitness(<span class="number">0</span>, [...items.reverse(), script, controlBlock]);
+console.log(<span class="string">&quot;Alice and Carol   &quot;</span>, <span class="keyword">await</span> rpc(<span class="string">&quot;sendrawtransaction&quot;</span>, tx.toHex()));
+<span class="keyword">await</span> mine(<span class="number">1</span>);
+
+<span class="keyword">function</span> serializeLeaf({ output, version }) {
+  <span class="keyword">if</span> (output.length &gt; <span class="number">252</span>) <span class="keyword">throw</span> <span class="keyword">new</span> Error(<span class="string">&quot;use a varint length for long scripts&quot;</span>);
+  <span class="keyword">return</span> Buffer.concat([Buffer.<span class="keyword">from</span>([version, output.length]), output]);
+}</code></pre>
+<p>Run it with <code>npm run taproot</code>.</p>
+<h2 id="other-languages">Other languages</h2>
+<p>Any Bitcoin library can spend a compiled contract. Give it the <code>hex</code> output as the witness script. For Rust, <a href="https://github.com/ChrisCho-H/bithoven/blob/main/tests/example_spends.rs">the project&#39;s own tests</a> build and sign every example with the <code>bitcoin</code> crate, for legacy, SegWit and taproot.</p>
+<p>Before you use real money, read <a href="../../guides/safety-checklist/">limits and checklist</a>.</p>
+
+<footer>
+<p><a href="../../guides/spend-a-contract.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/spend-a-contract.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

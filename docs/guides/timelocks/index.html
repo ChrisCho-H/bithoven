@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence | Bithoven</title>
+<meta name="description" content="When to use OP_CHECKLOCKTIMEVERIFY or OP_CHECKSEQUENCEVERIFY, which transaction fields to set, and tables of block counts and dates.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/timelocks.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence">
+<meta property="og:description" content="When to use OP_CHECKLOCKTIMEVERIFY or OP_CHECKSEQUENCEVERIFY, which transaction fields to set, and tables of block counts and dates.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence","description":"When to use OP_CHECKLOCKTIMEVERIFY or OP_CHECKSEQUENCEVERIFY, which transaction fields to set, and tables of block counts and dates.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Timelocks","item":"https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/" aria-current="page">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin timelocks: CLTV, CSV, nLockTime and nSequence</h1>
+<p>Bitcoin has two kinds of timelock in scripts. One waits for a fixed date or block height. The other waits until the coins have reached a certain age.</p>
+<div class="table"><table><thead><tr><th></th><th><code>after</code></th><th><code>older</code></th></tr></thead>
+<tbody><tr><td>Opens</td><td>At a fixed block height or time</td><td>A number of blocks after the deposit confirms</td></tr>
+<tr><td>Opcode</td><td><code>OP_CHECKLOCKTIMEVERIFY</code> (CLTV, <a href="https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki">BIP-65</a>)</td><td><code>OP_CHECKSEQUENCEVERIFY</code> (CSV, <a href="https://github.com/bitcoin/bips/blob/master/bip-0112.mediawiki">BIP-112</a>)</td></tr>
+<tr><td>Range</td><td>Height below 500,000,000, or Unix time up to 4,294,967,295 (year 2106)</td><td>0 to 65,535 blocks, about 15 months</td></tr>
+<tr><td>Several deposits</td><td>All open together</td><td>Each has its own clock</td></tr>
+<tr><td>The spender sets</td><td><code>nLockTime</code> to at least the number, and <code>nSequence</code> below <code>0xffffffff</code></td><td><code>nSequence</code> to the number, and version 2</td></tr>
+<tr><td>Too early</td><td><code>non-final</code></td><td><code>non-BIP68-final</code></td></tr>
+<tr><td>Good for</td><td><a href="../../contracts/timelock/">Dates</a>, <a href="../../contracts/vesting/">vesting</a>, swap deadlines</td><td><a href="../../contracts/inheritance/">Inheritance</a>, <a href="../../contracts/vault/">vaults</a>, refund windows</td></tr></tbody></table></div>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">// Alice can spend from 2030-01-01, but only coins that are at least a day old.</span>
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="function">after</span> <span class="number">1893456000</span>;
+    <span class="function">older</span> <span class="number">144</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<h2 id="a-timelock-never-closes-a-path">A timelock never closes a path</h2>
+<p>This surprises most people. <code>after</code> and <code>older</code> say when a path <strong>opens</strong>. Nothing in Bitcoin Script says when one ends. So this is impossible:</p>
+<blockquote>
+<p>Bob can claim the coins until 1 January.</p>
+</blockquote>
+<p>This is what you can write:</p>
+<blockquote>
+<p>Bob can claim the coins at any time. From 1 January, Alice can take them too.</p>
+</blockquote>
+<p>After the date both can spend, and the first confirmed transaction wins. Bob should claim well before it. See <a href="../../contracts/htlc/">HTLC</a> for the full contract.</p>
+<h2 id="how-many-blocks-to-wait">How many blocks to wait</h2>
+<p>A block comes every ten minutes on average.</p>
+<div class="table"><table><thead><tr><th><code>older</code></th><th>About</th></tr></thead>
+<tbody><tr><td>6</td><td>1 hour</td></tr>
+<tr><td>144</td><td>1 day</td></tr>
+<tr><td>1008</td><td>1 week</td></tr>
+<tr><td>4320</td><td>30 days</td></tr>
+<tr><td>12960</td><td>90 days</td></tr>
+<tr><td>26280</td><td>6 months</td></tr>
+<tr><td>52560</td><td>1 year</td></tr>
+<tr><td>65535</td><td>15 months, the maximum</td></tr></tbody></table></div>
+<h2 id="dates-as-unix-time">Dates as Unix time</h2>
+<div class="table"><table><thead><tr><th>1 January, 00:00 UTC</th><th><code>after</code></th></tr></thead>
+<tbody><tr><td>2027</td><td>1798761600</td></tr>
+<tr><td>2028</td><td>1830297600</td></tr>
+<tr><td>2029</td><td>1861920000</td></tr>
+<tr><td>2030</td><td>1893456000</td></tr>
+<tr><td>2031</td><td>1924992000</td></tr>
+<tr><td>2035</td><td>2051222400</td></tr>
+<tr><td>2040</td><td>2208988800</td></tr></tbody></table></div>
+<p>For any other date, in JavaScript: <code>Date.UTC(2030, 5, 15) / 1000</code> is 15 June 2030. Months count from 0.</p>
+<h2 id="exactly-when-it-opens">Exactly when it opens</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>First block that can include the spend</th></tr></thead>
+<tbody><tr><td><code>older N</code>, coins confirmed in block <code>H</code></td><td><code>H + N</code></td></tr>
+<tr><td><code>after N</code> with a height</td><td><code>N + 1</code></td></tr>
+<tr><td><code>after N</code> with a time</td><td>The first block after the median time of the last 11 blocks passes <code>N</code>, about an hour later than the clock (<a href="https://github.com/bitcoin/bips/blob/master/bip-0113.mediawiki">BIP-113</a>)</td></tr></tbody></table></div>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>A height and a time in the same path.</strong> <code>nLockTime</code> is either one or the other, so a path with both can never be spent. Bithoven 0.1.0 does not warn you:</li>
+</ul>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">// Do not use this: nobody can ever spend these coins.</span>
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="function">after</span> <span class="number">900000</span>;
+    <span class="function">after</span> <span class="number">1893456000</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<ul>
+<li><strong>Setting <code>nLockTime</code> but leaving <code>nSequence</code> at <code>0xffffffff</code>.</strong> That value turns <code>nLockTime</code> off. Use <code>0xfffffffd</code>, which also allows you to raise the fee.</li>
+<li><strong>Transaction version 1 with <code>older</code>.</strong> Relative timelocks work only from version 2 (<a href="https://github.com/bitcoin/bips/blob/master/bip-0068.mediawiki">BIP-68</a>).</li>
+<li><strong>Counting <code>older</code> from the wrong event.</strong> It counts from the block that confirmed the deposit, not from when you created the contract, and not from when somebody asked for a withdrawal.</li>
+<li><strong>Two <code>older</code> in one path.</strong> They do not add up. The larger one decides.</li>
+</ul>
+<h2 id="questions">Questions</h2>
+<h3 id="can-i-remove-a-timelock-later">Can I remove a timelock later?</h3>
+<p>No. Only a path without one can spend earlier. If you may need an exit, write that path into the contract, for example <a href="../../contracts/two-factor-wallet/">two keys at any time or one key later</a>.</p>
+<h3 id="can-older-count-time-instead-of-blocks">Can <code>older</code> count time instead of blocks?</h3>
+<p>Bitcoin allows relative locks in units of 512 seconds. Bithoven 0.1.0 supports only blocks.</p>
+
+<footer>
+<p><a href="../../guides/timelocks.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/timelocks.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

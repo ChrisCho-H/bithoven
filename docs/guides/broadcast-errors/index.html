@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>non-BIP68-final, non-final and other Bitcoin script errors | Bithoven</title>
+<meta name="description" content="What Bitcoin Core's rejection messages mean when you spend a script, and how to fix each one. Every message was reproduced on Bitcoin Core 32.1.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="non-BIP68-final, non-final and other Bitcoin script errors">
+<meta property="og:description" content="What Bitcoin Core's rejection messages mean when you spend a script, and how to fix each one. Every message was reproduced on Bitcoin Core 32.1.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"non-BIP68-final, non-final and other Bitcoin script errors","description":"What Bitcoin Core's rejection messages mean when you spend a script, and how to fix each one. Every message was reproduced on Bitcoin Core 32.1.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Broadcast errors","item":"https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/" aria-current="page">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>non-BIP68-final, non-final and other Bitcoin script errors</h1>
+<p>When a node refuses your transaction, the message says which rule failed, but not what to change. This page does. We made each mistake on purpose and copied the answer of Bitcoin Core 32.1.</p>
+<p>Test a transaction without sending it:</p>
+<pre class="code" data-language="bash"><code>bitcoin-cli testmempoolaccept <span class="string">'[&quot;&lt;transaction hex&gt;&quot;]'</span></code></pre>
+<h2 id="quick-lookup">Quick lookup</h2>
+<div class="table"><table><thead><tr><th>Message</th><th>Usual cause</th><th>Fix</th></tr></thead>
+<tbody><tr><td><code>non-BIP68-final</code></td><td>The coins are too young for a relative timelock</td><td>Wait. The transaction is fine</td></tr>
+<tr><td><code>non-final</code></td><td><code>nLockTime</code> is in the future</td><td>Wait. The transaction is fine</td></tr>
+<tr><td><code>Locktime requirement not satisfied</code></td><td>The transaction does not say it waited</td><td><a href="#locktime-requirement-not-satisfied">Set <code>nSequence</code>, <code>nLockTime</code> and the version</a></td></tr>
+<tr><td><code>OP_IF/NOTIF argument must be minimal</code></td><td>Witness items in the wrong order, or a flag that is not <code>01</code> or empty</td><td><a href="#op-if-notif-argument-must-be-minimal">Check the order</a></td></tr>
+<tr><td><code>Script failed an OP_EQUALVERIFY operation</code></td><td>The secret does not match the hash</td><td><a href="#script-failed-an-op-equalverify-operation">Check how it was hashed</a></td></tr>
+<tr><td><code>Signature must be zero for failed CHECK(MULTI)SIG operation</code></td><td>A signature that does not match its key</td><td><a href="#signature-must-be-zero-for-failed-check-multi-sig-operation">Check what you signed</a></td></tr>
+<tr><td><code>Script evaluated without error but finished with a false/empty top stack element</code></td><td>An empty signature at the end, or a wrong number of signatures in a taproot multisig</td><td>Give exactly the signatures the path needs</td></tr>
+<tr><td><code>Operation not valid with the current stack size</code></td><td>Too few items. In a SegWit multisig, the extra empty item is missing</td><td>Add it directly before the signatures of that multisig</td></tr>
+<tr><td><code>Dummy CHECKMULTISIG argument must be zero</code></td><td>The extra item is not empty or not in its place, or there are too many signatures</td><td>One empty item (<a href="https://github.com/bitcoin/bips/blob/master/bip-0147.mediawiki">BIP-147</a>), then exactly as many signatures as required</td></tr>
+<tr><td><code>Stack size must be exactly one after execution</code></td><td>Too many items</td><td>Remove what this path does not declare</td></tr>
+<tr><td><code>Pubkey count negative or limit exceeded</code></td><td>More than 20 keys in one SegWit multisig</td><td>None. That multisig can never be satisfied</td></tr>
+<tr><td><code>Operation limit exceeded</code></td><td>More than 201 opcodes in a SegWit or legacy script</td><td>None. That script can never be spent</td></tr>
+<tr><td><code>bad-witness-nonstandard</code></td><td>A witness item above 80 bytes, such as a long secret, or a SegWit script above 3,600 bytes</td><td>Use 32-byte secrets and a shorter script. Nodes do not relay such a transaction, but a miner can include it</td></tr>
+<tr><td><code>Witness program hash mismatch</code></td><td>The script in the witness is not the one behind the address</td><td><a href="#witness-program-hash-mismatch">Use the exact script you funded</a></td></tr>
+<tr><td><code>Invalid Schnorr signature</code></td><td>Taproot: wrong key, wrong message, or a missing empty item</td><td><a href="#signature-must-be-zero-for-failed-check-multi-sig-operation">Check what you signed</a></td></tr></tbody></table></div>
+<p>Before a script error, recent versions of Bitcoin Core write <code>mempool-script-verify-flag-failed</code>. Older ones write <code>mandatory-script-verify-flag-failed</code> or <code>non-mandatory-script-verify-flag</code>. The text in parentheses is the one in the table.</p>
+<h2 id="locktime-requirement-not-satisfied">Locktime requirement not satisfied</h2>
+<p>The script asks for a timelock and the transaction does not carry it. This is about the transaction&#39;s fields, not about waiting.</p>
+<p>For <code>older</code> (<code>OP_CHECKSEQUENCEVERIFY</code>), check that:</p>
+<ul>
+<li>the transaction version is 2,</li>
+<li>the input&#39;s <code>nSequence</code> is the number in the contract. Many libraries set <code>0xffffffff</code> or <code>0xfffffffd</code> unless you say otherwise.</li>
+</ul>
+<p>For <code>after</code> (<code>OP_CHECKLOCKTIMEVERIFY</code>), check that:</p>
+<ul>
+<li><code>nLockTime</code> is at least the number in the contract,</li>
+<li><code>nLockTime</code> is the same kind: a block height for a height, a Unix time for a time,</li>
+<li><code>nSequence</code> is below <code>0xffffffff</code>.</li>
+</ul>
+<p>If the script has a height and a time in the same path, nothing satisfies it. See <a href="../../guides/timelocks/#common-mistakes">timelocks</a>.</p>
+<p>Once the fields are right and it is still too early, the message changes to <code>non-BIP68-final</code> or <code>non-final</code>. That is progress.</p>
+<h2 id="op-if-notif-argument-must-be-minimal">OP_IF/NOTIF argument must be minimal</h2>
+<p><code>OP_IF</code> accepts only an empty item or the byte <code>01</code>. The usual reason for this error is that the witness is in declared order instead of reversed, so a signature or a secret sits where the flag should be. <a href="../../guides/if-else-and-witness/#which-item-goes-where">Witness order</a> shows the right one.</p>
+<p>If the order is right, look at the flag itself: <code>00</code> is not false, and <code>02</code> is not true.</p>
+<h2 id="script-failed-an-op-equalverify-operation">Script failed an OP_EQUALVERIFY operation</h2>
+<p>In a hash lock, the secret you gave does not hash to the value in the script. Check that:</p>
+<ul>
+<li>you gave the secret itself, not its hash,</li>
+<li>you hashed the 32 bytes and not the 64 characters of their hex text,</li>
+<li>you used the same number of hashes as the contract,</li>
+<li>the hash in the contract has no <code>0x</code> in front of it. If it has, no secret can ever match, and this path can never be spent.</li>
+</ul>
+<h2 id="signature-must-be-zero-for-failed-check-multi-sig-operation">Signature must be zero for failed CHECK(MULTI)SIG operation</h2>
+<p>A signature was given and is wrong. In taproot the message is <code>Invalid Schnorr signature</code>. Check that:</p>
+<ul>
+<li>the private key belongs to the public key in the script,</li>
+<li>you signed the right amount. SegWit and taproot signatures cover the value of the coin,</li>
+<li>you signed with the witness script (SegWit) or the script&#39;s leaf hash (taproot),</li>
+<li>you did not change the transaction after signing it,</li>
+<li>the signatures of a multisig are in the right order: in the witness, the last declared signer comes first,</li>
+<li>the key that does not sign gets nothing in SegWit, and an empty item in taproot.</li>
+</ul>
+<h2 id="witness-program-hash-mismatch">Witness program hash mismatch</h2>
+<p>The address is the hash of one exact script. A different key, a different number or another compiler version can change it. Store the compiled hex together with the address when you create a contract.</p>
+<h2 id="errors-that-are-not-about-your-script">Errors that are not about your script</h2>
+<div class="table"><table><thead><tr><th>Message</th><th>Meaning</th></tr></thead>
+<tbody><tr><td><code>missing-inputs</code>, <code>bad-txns-inputs-missingorspent</code></td><td>The coin is already spent, or the node does not know it</td></tr>
+<tr><td><code>min relay fee not met</code></td><td>The fee is too low</td></tr>
+<tr><td><code>dust</code></td><td>An output is too small</td></tr>
+<tr><td><code>bad-txns-in-belowout</code></td><td>You send more than you have</td></tr></tbody></table></div>
+
+<footer>
+<p><a href="../../guides/broadcast-errors.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/broadcast-errors.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

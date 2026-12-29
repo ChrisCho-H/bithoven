@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-factor bitcoin wallet with a time-out | Bithoven</title>
+<meta name="description" content="A 2-of-2 bitcoin wallet with a co-signing service that you can leave: if the service disappears, your key alone works after 90 days. Script and witness.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Two-factor bitcoin wallet with a time-out">
+<meta property="og:description" content="A 2-of-2 bitcoin wallet with a co-signing service that you can leave: if the service disappears, your key alone works after 90 days. Script and witness.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Two-factor bitcoin wallet with a time-out","description":"A 2-of-2 bitcoin wallet with a co-signing service that you can leave: if the service disappears, your key alone works after 90 days. Script and witness.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Two-factor wallet","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/" aria-current="page">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Two-factor bitcoin wallet with a time-out</h1>
+<p>Every payment needs your key and a second one, held by a service that checks limits or asks you to confirm. If the service goes away, your key alone works after 90 days.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Two-factor wallet
+ *
+ * Spending takes the user's key and a co-signing service's key. If the service
+ * disappears, the user can spend alone 90 days (12,960 blocks) after the
+ * deposit confirms. The service can never spend alone.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: the user and the service, at any time.</span>
+(sig_user: <span class="type">signature</span>, with_service: <span class="type">bool</span>, sig_service: <span class="type">signature</span>)
+<span class="comment">// Path 2: the user alone, after 90 days.</span>
+(sig_user: <span class="type">signature</span>, with_service: <span class="type">bool</span>)
+{
+    <span class="comment">// Both paths need the user, so check that once, before the branch.</span>
+    <span class="keyword">verify</span> <span class="function">checksig</span>(sig_user, <span class="string">&quot;03c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32&quot;</span>);
+    <span class="keyword">if</span> with_service {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_service, <span class="string">&quot;027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56a&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">12960</span>;
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=two_factor_wallet">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/two_factor_wallet.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<p>Both paths need your signature, so the contract checks it once, before the <code>if</code>. That is also why <code>sig_user</code> comes first in both declarations: items used before a branch must be the same in every path below it.</p>
+<p>The service can block a payment, but it can never spend on its own. After 90 days it cannot even block.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>With the service</td><td>The user and the service, at any time</td><td>nothing special</td><td><code>sig_service</code>, <code>01</code> (with_service is true), <code>sig_user</code>, script</td><td>140 vB</td></tr>
+<tr><td>Alone</td><td>The user, 12,960 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 12960</td><td>empty (with_service is false), <code>sig_user</code>, script</td><td>122 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 79 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;user's key&gt;</span> <span class="function">OP_CHECKSIGVERIFY</span>
+<span class="keyword">OP_IF</span>
+    <span class="string">&lt;service's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;12960&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="function">OP_1</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>2103c6d0aec4961262d3281c928da18b932d6ba7454edc6cbd4bcdd4a49e5a36cd32ad6321027235af831cb737eb362d4c4195d9fb22a1dff5413ffd8f849c7557d0d29cf56aac6702a032b2755168</code></pre>
+</details><h2 id="keep-the-service-in-control">Keep the service in control</h2>
+<p>After 90 days the second factor is gone for those coins. To keep it, move the coins to the same contract again, signed by you and the service, before the time is up. Each deposit has its own clock.</p>
+<h2 id="variations">Variations</h2>
+<ul>
+<li><strong>Leave at a fixed date.</strong> Replace <code>older 12960;</code> with <code>after 1893456000;</code> and all deposits open on the same day.</li>
+<li><strong>A second key of your own.</strong> If you hold both keys, for example on a hardware wallet and on a phone, this is a 2-of-2 that survives the loss of the second key. The first key works alone after 90 days, so make it the one that is harder to steal, and keep a backup of it: without it the coins are lost.</li>
+</ul>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Making the delay too short.</strong> A thief who has your key only has to wait. The delay must be longer than you need to notice and move the coins with the service&#39;s help.</li>
+<li><strong>Testing only the happy path.</strong> Try the path without the service on regtest, or with a small amount, before you rely on it.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/two-factor-wallet.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/two-factor-wallet.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

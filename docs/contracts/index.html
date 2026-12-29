@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin smart contract examples | Bithoven</title>
+<meta name="description" content="Complete Bitcoin contracts with the compiled script and the exact witness for every spending path, tested with Bitcoin Core's consensus code.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin smart contract examples">
+<meta property="og:description" content="Complete Bitcoin contracts with the compiled script and the exact witness for every spending path, tested with Bitcoin Core's consensus code.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin smart contract examples","description":"Complete Bitcoin contracts with the compiled script and the exact witness for every spending path, tested with Bitcoin Core's consensus code.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../">Developer guide</a></p>
+<p><a href="../contracts/" aria-current="page">Contracts</a></p>
+<ul>
+<li><a href="../contracts/single-signature/">Single signature</a></li>
+<li><a href="../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../contracts/htlc/">HTLC</a></li>
+<li><a href="../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../contracts/vault/">Vault</a></li>
+<li><a href="../contracts/escrow/">Escrow</a></li>
+<li><a href="../contracts/vesting/">Vesting</a></li>
+<li><a href="../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../guides/language-reference/">Language reference</a></li>
+<li><a href="../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../guides/timelocks/">Timelocks</a></li>
+<li><a href="../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin smart contract examples</h1>
+<p>Complete contracts to copy, change and learn from. Each page shows the source, the script it compiles to, who can spend and exactly what goes in the witness.</p>
+<p>The project&#39;s <a href="https://github.com/ChrisCho-H/bithoven/blob/main/tests/example_spends.rs">tests</a> spend every path on these pages with Bitcoin Core&#39;s consensus code. They also try spends that must fail: one block too early, a missing signature, the wrong key, the wrong secret.</p>
+<p>The keys and secrets in the examples are public, so anyone could take coins sent to them. Replace them first: <a href="../guides/spend-a-contract/#use-your-own-keys">how to use your own keys</a>.</p>
+<h2 id="basics">Basics</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/single-signature/">Single signature</a></td><td>One key controls the coins.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=singlesig">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/hash-lock/">Hash lock</a></td><td>Alice spends by revealing a secret and signing.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=hashlock">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/timelock/">Lock until a block height</a></td><td>Nobody can spend before block 1,050,000.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=timelock">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/timelock/">Lock until a date</a></td><td>Nobody can spend before 1 January 2030.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=timelock_date">Open in IDE</a></td></tr></tbody></table></div>
+<h2 id="swaps-and-payment-channels">Swaps and payment channels</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/htlc/">HTLC (hash time-locked contract)</a></td><td>Bob claims with a secret, or Alice is refunded after 1,000 blocks.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=htlc">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/atomic-swap/">Atomic swap</a></td><td>Swap BTC for coins on another chain without trusting the other side.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=atomic_swap">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/submarine-swap/">Submarine swap</a></td><td>Pay a Lightning invoice with on-chain bitcoin.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=submarine_swap">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/payment-channel/">One-way payment channel</a></td><td>Pay many times off-chain, settle once, or get a refund after a deadline.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=payment_channel">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/lightning-to-local/">Lightning delayed output (to_local)</a></td><td>A node&#39;s own balance after it closes a channel alone.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=lightning_to_local">Open in IDE</a></td></tr></tbody></table></div>
+<h2 id="multisig">Multisig</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/2-of-3-multisig/">2-of-3 multisig (SegWit)</a></td><td>Any two of three keys can spend.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/2-of-3-multisig/">2-of-3 multisig (taproot)</a></td><td>Any two of three keys can spend, using OP_CHECKSIGADD.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_taproot">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/2-of-3-multisig/">2-of-3 multisig (legacy P2SH)</a></td><td>The same 2-of-3 for an old-style address.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_2of3_legacy">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/2-of-3-multisig/">2-of-2 multisig (taproot)</a></td><td>Alice and Bob must both sign.</td><td>beginner</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/decaying-multisig/">Multisig that relaxes over time</a></td><td>Three of three keys at first, any two after 90 days.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=decaying_multisig">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/shared-treasury/">Shared fund with two thresholds</a></td><td>Two of three keys after a day, or all three at once.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=multisig_voting">Open in IDE</a></td></tr></tbody></table></div>
+<h2 id="wallets-and-inheritance">Wallets and inheritance</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/inheritance/">Recovery key (dead man&#39;s switch)</a></td><td>The owner any time, or a recovery key after a year without a move.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=recovery_wallet">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/inheritance/">Inheritance in three stages</a></td><td>Owner, then heir with a secret, then lawyer and auditor.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=inheritance">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/inheritance/">Taproot wallet with a recovery path</a></td><td>Everyday spends look like normal payments; recovery waits a year.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=taproot_recovery">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/two-factor-wallet/">Two-factor wallet</a></td><td>You and a co-signer, or you alone after 90 days.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=two_factor_wallet">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/vault/">Vault (unvaulting step)</a></td><td>The hot key waits a day; the cold key can step in meanwhile.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=vault">Open in IDE</a></td></tr></tbody></table></div>
+<h2 id="escrow-and-business">Escrow and business</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/escrow/">2-of-3 escrow with a timeout</a></td><td>Any two of buyer, seller and arbiter, or the buyer alone after 90 days.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=escrow_timeout">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/escrow/">Escrow with an arbiter</a></td><td>Release at any time, arbiter refund after 30 days.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=escrow">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/vesting/">Vesting with clawback</a></td><td>The employee from a date, or the company with a trustee at any time.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=vesting">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/shared-treasury/">Business partners with a backup</a></td><td>Both partners, or one partner with their lawyer from a date.</td><td>intermediate</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=partnership">Open in IDE</a></td></tr>
+<tr><td><a href="../contracts/shared-treasury/">Company treasury in three tiers</a></td><td>Nested if/else: two officers, then one with a recovery key, then the recovery key.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=nestedif">Open in IDE</a></td></tr></tbody></table></div>
+<h2 id="oracles">Oracles</h2>
+<div class="table"><table><thead><tr><th>Contract</th><th>What it does</th><th>Level</th><th>Try it</th></tr></thead>
+<tbody><tr><td><a href="../contracts/oracle-bet/">Bet settled by an oracle</a></td><td>The winner claims with a secret the oracle reveals.</td><td>advanced</td><td><a href="https://bithoven-lang.github.io/bithoven/ide/?example=prediction_market">Open in IDE</a></td></tr></tbody></table></div>
+
+<footer>
+<p><a href="../contracts.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/index.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

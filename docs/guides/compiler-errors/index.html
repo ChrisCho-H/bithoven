@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bithoven compiler errors and how to fix them | Bithoven</title>
+<meta name="description" content="Every error the Bithoven compiler reports, with a contract that causes it, the exact message and the fix.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bithoven compiler errors and how to fix them">
+<meta property="og:description" content="Every error the Bithoven compiler reports, with a contract that causes it, the exact message and the fix.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bithoven compiler errors and how to fix them","description":"Every error the Bithoven compiler reports, with a contract that causes it, the exact message and the fix.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Compiler errors","item":"https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/" aria-current="page">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bithoven compiler errors and how to fix them</h1>
+<p>The compiler names the line, the column and the kind of error. This page has a small contract for each kind, the message it gives and what to do.</p>
+<h2 id="nosigrequired">NoSigRequired</h2>
+<p>Some path can be spent without a signature, so other people could take the coins.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(early: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+(early: <span class="type">bool</span>)
+{
+    <span class="keyword">if</span> early {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">1000</span>;
+        <span class="keyword">return</span> <span class="keyword">true</span>;
+    }
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 10:9: NoSigRequired(&quot;No signature check gates path [if@line6=false]: the return at line 10:9 can succeed without any signature.&quot;)</code></pre>
+<p><strong>Fix:</strong> add a <code>checksig</code> to the path that the message names. Here, <code>[if@line6=false]</code> is the <code>else</code> branch.</p>
+<p>If the message says <code>too complex to verify</code>, the cause is different: the path has more than 20 checks besides its signatures. Use fewer.</p>
+<h2 id="uselesssig">UselessSig</h2>
+<p>A signature is checked, but the spend can succeed without a valid one.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> !<span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:5: UselessSig(&quot;A checksig is present on the top-level path but it does not gate the spend: the return at line 5:5 can succeed without a valid signature.&quot;)</code></pre>
+<p><strong>Fix:</strong> use <code>verify checksig(...)</code> or <code>return checksig(...)</code>. Do not negate it with <code>!</code>, and use <code>||</code> only between two signature checks.</p>
+<h2 id="declarationpathmismatch">DeclarationPathMismatch</h2>
+<p>The number of declarations is not the number of paths, or the declarations disagree about the items before a branch.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(refund: <span class="type">bool</span>, sig: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 3:16: DeclarationPathMismatch(&quot;contract has 2 terminating spending paths but 1 stack declaration(s) were provided; each path needs exactly one declaration.&quot;)</code></pre>
+<p><strong>Fix:</strong> write one declaration per <code>return</code>, in the same order, even if two are identical.</p>
+<h2 id="invalidconsumptionorder">InvalidConsumptionOrder</h2>
+<p>An item is used before one that is declared earlier. The script takes items from the top of the stack, so the declaration must follow the code.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>, preimage: <span class="type">string</span>)
+{
+    <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b&quot;</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:19: InvalidConsumptionOrder(&quot;Invalid Variable Consumption Order: 1th \&quot;preimage\&quot; is used despite of preceding unused variable.&quot;)</code></pre>
+<p><strong>Fix:</strong> declare <code>(preimage: string, sig_alice: signature)</code>.</p>
+<h2 id="unusedvariable">UnusedVariable</h2>
+<p>A declared item is never used on its path. It would stay on the stack and make the spend invalid.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>, amount: <span class="type">number</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 3:24: UnusedVariable(&quot;Variable unused: Identifier(\&quot;amount\&quot;).&quot;)</code></pre>
+<p><strong>Fix:</strong> remove it from this declaration. Each path lists only what it uses.</p>
+<h2 id="variableconsumed">VariableConsumed</h2>
+<p>An item is used twice. Using an item removes it from the stack.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(preimage: <span class="type">string</span>, sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">verify</span> <span class="function">len</span>(preimage) == <span class="number">32</span>;
+    <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;b17c6a50cd9058afec0fa7b70ca70f205e6f9fe8526cf6846c4f691e9956c09b&quot;</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 6:19: VariableConsumed(&quot;Consumed variable: \&quot;preimage\&quot;.&quot;)</code></pre>
+<p><strong>Fix:</strong> use each item once. Checking the length and the hash of the same secret is not possible in version 0.1.0. See <a href="../../contracts/atomic-swap/#what-can-go-wrong">atomic swap</a> for how to stay safe without it.</p>
+<h2 id="noreturn">NoReturn</h2>
+<p>A path ends without a <code>return</code>. Often an <code>if</code> has no <code>else</code>.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(refund: <span class="type">bool</span>, sig: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    }
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:5: NoReturn(&quot;Every execution path must terminate in a return, so an if in terminal position requires an else.&quot;)</code></pre>
+<p><strong>Fix:</strong> give every <code>if</code> an <code>else</code>, and end every path with <code>return</code>.</p>
+<h2 id="unreachablecode">UnreachableCode</h2>
+<p>There is a statement after an <code>if</code>/<code>else</code> or after a <code>return</code>.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(fast: <span class="type">bool</span>, sig: <span class="type">signature</span>)
+(fast: <span class="type">bool</span>, sig: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> fast {
+        <span class="function">older</span> <span class="number">144</span>;
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">1008</span>;
+    }
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 11:5: UnreachableCode(&quot;No statement after if/else block but: ExpressionStatement(Location { start: 198, end: 288, line: 11, column: 5 }, CheckSigExpression { loc: Location { start: 205, end: 288, line: 11, column: 12 }, operand: SingleSigFactor { loc: Location { start: 213, end: 288, line: 11, column: 20 }, sig: Variable(Location { start: 214, end: 217, line: 11, column: 21 }, Identifier(\&quot;sig\&quot;)), pubkey: StringLiteral(Location { start: 219, end: 287, line: 11, column: 26 }, \&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84\&quot;) }, op: CheckSig }).&quot;)</code></pre>
+<p><strong>Fix:</strong> move what both paths need before the <code>if</code>, or repeat it inside both branches.</p>
+<h2 id="deadpath">DeadPath</h2>
+<p>No path can succeed. Coins sent to this contract would be lost.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">verify</span> <span class="number">1</span> == <span class="number">2</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 6:5: DeadPath(&quot;No execution path in this contract can succeed: every path has unsatisfiable conditions, so any funds sent to this output would be permanently unspendable.&quot;)</code></pre>
+<p><strong>Fix:</strong> remove the contradiction. The compiler does not find every one: a <a href="../../guides/timelocks/#common-mistakes">height and a time in the same path</a> also makes coins unspendable, without this error.</p>
+<h2 id="malformedpubkey">MalformedPubkey</h2>
+<p>A key has the wrong format for the target.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target taproot;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:32: MalformedPubkey(&quot;target taproot requires a 32-byte x-only public key, but the key literal \&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84\&quot; is invalid: got 33 bytes.&quot;)</code></pre>
+<p><strong>Fix:</strong> use 33 bytes starting with <code>02</code> or <code>03</code> for <code>segwit</code> and <code>legacy</code>, and 32 bytes for <code>taproot</code>. To turn the first into the second, remove the first two hex digits. Do not write <code>0x</code>.</p>
+<h2 id="typemismatch">TypeMismatch</h2>
+<p>A value has the wrong type, for example a key that comes from the witness. The key must be fixed in the contract, or the spender could choose their own.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig: <span class="type">signature</span>, key: <span class="type">string</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig, key);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:26: TypeMismatch(&quot;Public Key must be from string literal but: Variable(Location { start: 119, end: 122, line: 5, column: 26 }, Identifier(\&quot;key\&quot;)).&quot;)</code></pre>
+<p><strong>Fix:</strong> write the key as a literal.</p>
+<h2 id="invalidoperation">InvalidOperation</h2>
+<p>An operator does not fit its values, or a multisig asks for more signatures than it has keys.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(fast: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">verify</span> fast == <span class="number">1</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:12: InvalidOperation(&quot;Compare type must be same but: Variable(Location { start: 110, end: 114, line: 5, column: 12 }, Identifier(\&quot;fast\&quot;)) to NumberLiteral(Location { start: 118, end: 119, line: 5, column: 20 }, 1).&quot;)</code></pre>
+<p><strong>Fix:</strong> compare values of the same type. A <code>bool</code> needs no comparison: write <code>verify fast;</code>.</p>
+<h2 id="integeroverflow">IntegerOverflow</h2>
+<p>A number or a timelock is out of range, or a string in the source is longer than 520 bytes.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="function">older</span> <span class="number">100000</span>;
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:5: IntegerOverflow(&quot;Relative locktime (older) cannot exceed 65,535 blocks due to BIP 68 limits but got: 100000.&quot;)</code></pre>
+<p><strong>Fix:</strong> <code>older</code> goes up to 65,535 blocks. For longer waits use <code>after</code> with a height or a date.</p>
+<h2 id="undefinedvariable">UndefinedVariable</h2>
+<p>A name is not in this path&#39;s declaration.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:21: UndefinedVariable(&quot;Undefined variable: \&quot;sig_bob\&quot;.&quot;)</code></pre>
+<p><strong>Fix:</strong> correct the spelling or add the item. If a contract has several paths, check that the declarations are in the order of the <code>return</code>s.</p>
+<h2 id="duplicatevariable">DuplicateVariable</h2>
+<p>The same name appears twice in one declaration.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig: <span class="type">signature</span>, sig: <span class="type">signature</span>)
+{
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 3:18: DuplicateVariable(&quot;The name of argument cannot be duplicate: \&quot;sig\&quot; already exists.&quot;)</code></pre>
+<p><strong>Fix:</strong> give each item its own name. The same name may appear in different declarations.</p>
+<h2 id="parseerror">ParseError</h2>
+<p>The text is not valid Bithoven. The message points to where reading stopped, and often quotes the whole statement.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+(sig_alice: <span class="type">signature</span>)
+{
+    <span class="function">older</span>(<span class="number">144</span>);
+    <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+}</code></pre>
+<pre class="code" data-language="text"><code>Error at line 5:10: ParseError(&quot;Invalid Statement: \&quot;older(144);\&quot;&quot;)</code></pre>
+<p><strong>Fix:</strong> write <code>older 144;</code>. Other common causes:</p>
+<ul>
+<li><code>else if</code>. Put the second <code>if</code> inside the <code>else</code> block.</li>
+<li>A missing semicolon, a trailing comma, or single quotes around text.</li>
+<li>The two <code>pragma</code> lines missing or in the wrong order. The version comes first.</li>
+<li><code>*</code> or <code>/</code>. Bitcoin Script has no multiplication or division.</li>
+</ul>
+
+<footer>
+<p><a href="../../guides/compiler-errors.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/compiler-errors.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

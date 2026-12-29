@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/single-signature/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/hash-lock/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/timelock/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/htlc/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/submarine-swap/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/payment-channel/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/2-of-3-multisig/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/decaying-multisig/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/shared-treasury/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/inheritance/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/two-factor-wallet/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/vault/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/escrow/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/language-reference/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/spend-a-contract/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/timelocks/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/if-else-and-witness/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/broadcast-errors/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/compiler-errors/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/safety-checklist/</loc></url>
+  <url><loc>https://bithoven-lang.github.io/bithoven/docs/guides/ai-assistants/</loc></url>
+</urlset>

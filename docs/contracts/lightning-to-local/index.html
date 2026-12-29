@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightning to_local output script explained | Bithoven</title>
+<meta name="description" content="How the delayed output of a Lightning commitment transaction works: the revocation path, the CSV delay, the BOLT 3 script and its witness.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Lightning to_local output script explained">
+<meta property="og:description" content="How the delayed output of a Lightning commitment transaction works: the revocation path, the CSV delay, the BOLT 3 script and its witness.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Lightning to_local output script explained","description":"How the delayed output of a Lightning commitment transaction works: the revocation path, the CSV delay, the BOLT 3 script and its witness.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Lightning to_local","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/lightning-to-local/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/" aria-current="page">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Lightning to_local output script explained</h1>
+<p>When a Lightning node closes a channel on its own, its balance goes to an output called <code>to_local</code>. The node has to wait before it can use the money. During that wait the other side can take everything if the node published an old state.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Lightning: a node's own balance after it closes a channel alone
+ *
+ * The node can take its balance after a delay (144 blocks here). If it
+ * published an old state of the channel, the other side holds the revocation
+ * key for that state and can take everything first.
+ *
+ * These are the spending rules of BOLT 3's to_local output, not the same
+ * bytes. Lightning nodes expect the exact BOLT 3 script, so use this to learn,
+ * not to replace it.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: penalty for publishing an old state.</span>
+(penalty: <span class="type">bool</span>, sig_revocation: <span class="type">signature</span>)
+<span class="comment">// Path 2: the node's own balance, after the delay.</span>
+(penalty: <span class="type">bool</span>, sig_local_delayed: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> penalty {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_revocation, <span class="string">&quot;028c4cf7e5bd4d2559bd3eb74e1f0cd47c84f48f220516df6ad20a9e2dec7706bb&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">144</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_local_delayed, <span class="string">&quot;0389910454151b5b9f68f3ff351fce91c229bb36fdec77cce9a6de94fa48b97366&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=lightning_to_local">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/lightning_to_local.bithoven">Source file</a></p>
+<h2 id="why-the-delay-exists">Why the delay exists</h2>
+<p>Both nodes hold a signed closing transaction for every past state of the channel. A dishonest node could publish an old one that gave it more money. So:</p>
+<ul>
+<li>For each old state, the other node holds a <strong>revocation key</strong> for this output.</li>
+<li>The delay gives that node time to notice and use the key. 144 blocks is about a day. Real channels agree on their own number when they open.</li>
+</ul>
+<p>If the node published the latest state, nobody holds the revocation key, and the money is free after the delay.</p>
+<h2 id="compared-with-bolt-3">Compared with BOLT 3</h2>
+<p>This is the script in the Lightning specification, <a href="https://github.com/lightning/bolts/blob/master/03-transactions.md#to_local-output">BOLT 3</a>:</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;revocationpubkey&gt;</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;to_self_delay&gt;</span>
+    <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;local_delayedpubkey&gt;</span>
+<span class="keyword">OP_ENDIF</span>
+<span class="function">OP_CHECKSIG</span></code></pre>
+<p>The Bithoven version enforces the same rules with one more byte, because each path ends in its own <code>OP_CHECKSIG</code>:</p>
+<p>Bithoven compiles it to this script (P2WSH, 78 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;revocation's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;144&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;local_delayed's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>6321028c4cf7e5bd4d2559bd3eb74e1f0cd47c84f48f220516df6ad20a9e2dec7706bbac67029000b275210389910454151b5b9f68f3ff351fce91c229bb36fdec77cce9a6de94fa48b97366ac68</code></pre>
+</details><p>A Lightning node expects the BOLT 3 bytes exactly, so use the Bithoven version to learn or to test, not to talk to other nodes.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Penalty</td><td>The other side, with the revocation key</td><td>nothing special</td><td><code>sig_revocation</code>, <code>01</code> (penalty is true), script</td><td>122 vB</td></tr>
+<tr><td>Own balance</td><td>The node, 144 blocks after the close</td><td>version 2, <code>nSequence</code> = 144</td><td><code>sig_local_delayed</code>, empty (penalty is false), script</td><td>121 vB</td></tr></tbody></table></div>
+<h2 id="questions">Questions</h2>
+<h3 id="who-holds-the-revocation-key">Who holds the revocation key?</h3>
+<p>Nobody, until the state is replaced. When both nodes move on to a new state, each gives the other the missing half of the key for the old one.</p>
+<h3 id="what-if-a-node-is-offline-during-the-delay">What if a node is offline during the delay?</h3>
+<p>Then nobody punishes an old state. A watchtower is a service that watches the blockchain for a node while it is offline.</p>
+
+<footer>
+<p><a href="../../contracts/lightning-to-local.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/lightning-to-local.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

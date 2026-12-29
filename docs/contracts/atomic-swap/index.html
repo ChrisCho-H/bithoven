@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin atomic swap script example | Bithoven</title>
+<meta name="description" content="Swap BTC for coins on another chain without a middleman. Complete Bitcoin script, the right order of steps, safe timeouts and the secret-length trap.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin atomic swap script example">
+<meta property="og:description" content="Swap BTC for coins on another chain without a middleman. Complete Bitcoin script, the right order of steps, safe timeouts and the secret-length trap.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin atomic swap script example","description":"Swap BTC for coins on another chain without a middleman. Complete Bitcoin script, the right order of steps, safe timeouts and the secret-length trap.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Atomic swap","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/atomic-swap/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/" aria-current="page">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin atomic swap script example</h1>
+<p>In an atomic swap, two people trade coins on two chains with the same secret. Either both trades happen or both people get their own coins back.</p>
+<p>This is the contract on the Bitcoin side. Alice has BTC and wants Bob&#39;s coins.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Atomic swap: the Bitcoin side
+ *
+ * Alice swaps her BTC for Bob's coins on another chain.
+ *   1. Alice picks a random 32-byte secret and locks her BTC here for 48 hours.
+ *   2. Bob locks his coins on the other chain with the same hash, for 24 hours.
+ *   3. Alice takes Bob's coins there, which publishes the secret.
+ *   4. Bob uses the secret to take the BTC here.
+ * If either side stops early, both get their own coins back.
+ *
+ * Three things keep this safe. Alice, who locks the BTC, picks the secret. The
+ * contract on the other chain accepts only 32-byte secrets. The timeout here
+ * is the longer one, so Bob has time to use the secret after Alice reveals it.
+ *
+ * Demo keys and hash: the private keys and the secret are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: Bob redeems with the secret.</span>
+(is_redeem: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+<span class="comment">// Path 2: Alice is refunded after the timeout.</span>
+(is_redeem: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> is_redeem {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(<span class="function">sha256</span>(preimage)) == <span class="string">&quot;1a45977ed54d31fbb55dc40e67c2dda94de5e3e5143f300f28adaa21744fda31&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="comment">// 288 blocks: about 48 hours.</span>
+        <span class="function">older</span> <span class="number">288</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=atomic_swap">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/atomic_swap.bithoven">Source file</a></p>
+<h2 id="the-steps-in-order">The steps, in order</h2>
+<div class="table"><table><thead><tr><th>Step</th><th>Who</th><th>What</th><th>Refund possible after</th></tr></thead>
+<tbody><tr><td>1</td><td>Alice</td><td>Picks a random 32-byte secret and locks her BTC here</td><td>48 hours</td></tr>
+<tr><td>2</td><td>Bob</td><td>Checks Alice&#39;s deposit, then locks his coins on the other chain with the same hash</td><td>24 hours</td></tr>
+<tr><td>3</td><td>Alice</td><td>Takes Bob&#39;s coins there. This publishes the secret</td><td></td></tr>
+<tr><td>4</td><td>Bob</td><td>Reads the secret and takes the BTC here</td><td></td></tr></tbody></table></div>
+<p>If Bob never does step 2, Alice waits 48 hours and takes her BTC back. If Alice never does step 3, Bob gets his coins back after 24 hours and Alice gets hers after 48.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Redeem</td><td>Bob, with the secret</td><td>nothing special</td><td><code>sig_bob</code>, <code>preimage</code> (the secret), <code>01</code> (is_redeem is true), script</td><td>139 vB</td></tr>
+<tr><td>Refund</td><td>Alice, 288 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 288</td><td><code>sig_alice</code>, empty (is_redeem is false), script</td><td>131 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 116 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_HASH256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of preimage&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUALVERIFY</span>
+    <span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;288&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>63aa6b201a45977ed54d31fbb55dc40e67c2dda94de5e3e5143f300f28adaa21744fda316c7c882102bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac67022001b2752103be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac68</code></pre>
+</details><h2 id="what-can-go-wrong">What can go wrong</h2>
+<ul>
+<li><strong>The timeouts are the wrong way round.</strong> The side that is claimed last needs the longer timeout. If the Bitcoin refund opened first, Alice could take Bob&#39;s coins and then her own BTC as well.</li>
+<li><strong>The gap is too short.</strong> Alice can reveal the secret in the last minute of step 3. Bob then needs time to see it and get his claim confirmed. Leave a day between the two timeouts.</li>
+<li><strong>Bob waits with his own refund.</strong> His refund opens after 24 hours, but Alice can still claim his coins after that. If he waits, she can claim them just before the 48 hours end, and he has no time left to claim here. He should take his coins back as soon as he can.</li>
+<li><strong>The secret has a length that Bitcoin refuses.</strong> Bitcoin refuses a secret longer than 520 bytes, and nodes do not relay one longer than 80. If the other chain accepts it, Alice can claim there with a long secret that Bob cannot use here. The contract on the other chain must accept only 32-byte secrets.</li>
+<li><strong>The wrong person picks the secret.</strong> Bithoven 0.1.0 cannot require a secret of exactly 32 bytes. That is safe here because Bob, who uses the secret on Bitcoin, gets it from a chain that checks. If the person who claims the BTC picked the secret, they could use one of 33 bytes that the other chain refuses. So the person who locks the BTC must pick it.</li>
+<li><strong>Different hash functions.</strong> Both chains must use the same one. This contract uses double SHA-256. Many Ethereum contracts use a single SHA-256 or Keccak-256, and Bitcoin Script has no Keccak-256.</li>
+</ul>
+<h2 id="variation-single-sha-256">Variation: single SHA-256</h2>
+<p>Most chains can check a single SHA-256, so it is the easiest to match:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(is_redeem: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+(is_redeem: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> is_redeem {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;eeb39bfd101993274adf899bb0268041b004e215f2700549fea421d3106ef47a&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="function">older</span> <span class="number">288</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    }
+}</code></pre>
+<h2 id="questions">Questions</h2>
+<h3 id="does-the-timeout-start-when-i-create-the-contract">Does the timeout start when I create the contract?</h3>
+<p>No. <code>older 288</code> counts from the block that confirms Alice&#39;s deposit. Bob should check that the deposit is confirmed before locking his own coins, and set his own timeout from that moment.</p>
+<h3 id="what-if-fees-rise-and-bob-39-s-claim-is-stuck">What if fees rise and Bob&#39;s claim is stuck?</h3>
+<p>Bob can raise the fee of his claim, as long as the replacement confirms before Alice&#39;s refund opens. After that, both can spend. This is why the gap matters.</p>
+
+<footer>
+<p><a href="../../contracts/atomic-swap.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/atomic-swap.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

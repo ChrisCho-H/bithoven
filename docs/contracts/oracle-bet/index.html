@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin bet settled by an oracle | Bithoven</title>
+<meta name="description" content="Two people bet bitcoin on an outcome and an oracle settles it by revealing a secret. Taproot script, witness for every outcome, and who must be trusted.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin bet settled by an oracle">
+<meta property="og:description" content="Two people bet bitcoin on an outcome and an oracle settles it by revealing a secret. Taproot script, witness for every outcome, and who must be trusted.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin bet settled by an oracle","description":"Two people bet bitcoin on an outcome and an oracle settles it by revealing a secret. Taproot script, witness for every outcome, and who must be trusted.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Oracle bet","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/oracle-bet/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/" aria-current="page">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin bet settled by an oracle</h1>
+<p>Bitcoin Script cannot look up a score or a price. An oracle can bring the answer by revealing a secret: one secret for each outcome, with the hashes fixed in advance.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target taproot;
+
+<span class="comment">/*
+ * Bet settled by an oracle
+ *
+ * Alice bets on outcome A and Bob on outcome B. Before the event, an oracle
+ * picks two random secrets, one per outcome, and publishes their hashes. After
+ * the event it reveals the secret of the outcome that happened.
+ *
+ *   - Outcome A: Alice takes the coins with secret A.
+ *   - Outcome B: Bob takes the coins with secret B.
+ *   - No answer: Alice and Bob together can take the coins back after 30 days.
+ *
+ * Both of them must trust the oracle: it can reveal the wrong secret, both, or
+ * neither. The delays count from the deposit: 1,008 blocks is about 7 days and
+ * 4,320 blocks about 30.
+ *
+ * Demo keys and hashes: the private keys and the secrets are public, so anyone
+ * could take coins sent here. Replace them all (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: outcome A, Alice wins.</span>
+(secret_a: <span class="type">string</span>, sig_alice: <span class="type">signature</span>)
+<span class="comment">// Path 2: outcome B, Bob wins. secret_a is empty here.</span>
+(secret_a: <span class="type">string</span>, secret_b: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+<span class="comment">// Path 3: no answer. secret_a and secret_b are empty here.</span>
+(secret_a: <span class="type">string</span>, secret_b: <span class="type">string</span>, sig_alice: <span class="type">signature</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="function">older</span> <span class="number">1008</span>;
+    <span class="keyword">if</span> <span class="function">sha256</span>(secret_a) == <span class="string">&quot;60735c5192fbeec7d80220ae1c3663aabd821d5e4e459971edefcc132ed8c44f&quot;</span> {
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">if</span> <span class="function">sha256</span>(secret_b) == <span class="string">&quot;0340b49e25c05ebed180621d8d723d8fb8fb5c8ef0e2357337870ae28816167d&quot;</span> {
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+        } <span class="keyword">else</span> {
+            <span class="function">older</span> <span class="number">4320</span>;
+            <span class="keyword">verify</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+            <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+        }
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=prediction_market">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/prediction_market.bithoven">Source file</a></p>
+<h2 id="how-it-works">How it works</h2>
+<ol>
+<li>The oracle makes two random 32-byte secrets, A and B, and publishes their hashes.</li>
+<li>Alice and Bob build the contract with the hashes and pay into it together, in one transaction.</li>
+<li>After the event the oracle publishes the secret for the outcome that happened.</li>
+<li>The winner takes the money with that secret and their own signature.</li>
+<li>If the oracle stays silent, Alice and Bob can sign together after 30 days and split the money.</li>
+</ol>
+<h2 id="who-has-to-be-trusted">Who has to be trusted</h2>
+<p>Both people trust the oracle completely:</p>
+<ul>
+<li>It can reveal the wrong secret.</li>
+<li>It can reveal both secrets. Then the first confirmed transaction wins.</li>
+<li>It can stay silent. Then Alice and Bob have to agree on a split.</li>
+</ul>
+<p>The oracle cannot take the money, because every path needs Alice&#39;s or Bob&#39;s signature. To depend less on one oracle, ask for secrets from two, and require both.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Outcome A</td><td>Alice with secret A, 1,008 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 1008</td><td><code>sig_alice</code>, <code>secret_a</code> (the secret), script, control block</td><td>173 vB</td></tr>
+<tr><td>Outcome B</td><td>Bob with secret B, 1,008 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 1008</td><td><code>sig_bob</code>, <code>secret_b</code> (the secret), empty (no secret_a), script, control block</td><td>174 vB</td></tr>
+<tr><td>No answer</td><td>Alice and Bob together, 4,320 blocks after the deposit</td><td>version 2, <code>nSequence</code> = 4320</td><td><code>sig_bob</code>, <code>sig_alice</code>, empty (no secret_b), empty (no secret_a), script, control block</td><td>182 vB</td></tr></tbody></table></div>
+<p>A path that skips a secret still needs an item for it. Give an empty one.</p>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2TR script path, 228 bytes):</p>
+<pre class="code" data-language="script"><code><span class="string">&lt;1008&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+<span class="function">OP_SHA256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of secret_a&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUAL</span> <span class="keyword">OP_IF</span>
+    <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="function">OP_SHA256</span> <span class="function">OP_TOALTSTACK</span> <span class="string">&lt;hash of secret_b&gt;</span> <span class="function">OP_FROMALTSTACK</span> <span class="function">OP_SWAP</span> <span class="function">OP_EQUAL</span> <span class="keyword">OP_IF</span>
+        <span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="keyword">OP_ELSE</span>
+        <span class="string">&lt;4320&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+        <span class="string">&lt;alice's key&gt;</span> <span class="function">OP_CHECKSIGVERIFY</span>
+        <span class="string">&lt;bob's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+    <span class="keyword">OP_ENDIF</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>02f003b275a86b2060735c5192fbeec7d80220ae1c3663aabd821d5e4e459971edefcc132ed8c44f6c7c876320be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ac67a86b200340b49e25c05ebed180621d8d723d8fb8fb5c8ef0e2357337870ae28816167d6c7c876320bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac6702e010b27520be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84ad20bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933ac6868</code></pre>
+</details><h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Paying in one after the other.</strong> The first to pay is at risk if the second never does. Build one transaction with inputs from both and sign it together.</li>
+<li><strong>An event later than the delays.</strong> Both delays count from the deposit. If the event is in three weeks, 1,008 blocks (a week) is too short to protect against an early reveal, and the 30 days leave little time to settle. Choose them for your event.</li>
+<li><strong>Alice&#39;s or Bob&#39;s key as the taproot internal key.</strong> Its owner could take everything at any time, without the oracle. Use <a href="../../guides/spend-a-contract/#taproot">the key that has no known private key</a>.</li>
+<li><strong>Reusing the oracle&#39;s hashes.</strong> Once a secret is public it settles every contract that uses it.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/oracle-bet.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/oracle-bet.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

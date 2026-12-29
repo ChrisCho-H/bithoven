@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bithoven vs Miniscript vs writing Bitcoin Script by hand | Bithoven</title>
+<meta name="description" content="Which language to use for a Bitcoin contract. An honest comparison of Bithoven, Miniscript and raw Bitcoin Script, with measured script sizes.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bithoven vs Miniscript vs writing Bitcoin Script by hand">
+<meta property="og:description" content="Which language to use for a Bitcoin contract. An honest comparison of Bithoven, Miniscript and raw Bitcoin Script, with measured script sizes.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bithoven vs Miniscript vs writing Bitcoin Script by hand","description":"Which language to use for a Bitcoin contract. An honest comparison of Bithoven, Miniscript and raw Bitcoin Script, with measured script sizes.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Bithoven vs Miniscript","item":"https://bithoven-lang.github.io/bithoven/docs/guides/bithoven-vs-miniscript/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/" aria-current="page">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bithoven vs Miniscript vs writing Bitcoin Script by hand</h1>
+<p><strong>Use Miniscript</strong> if ordinary wallets have to hold and sign the contract. Bitcoin Core and several hardware wallets understand it.</p>
+<p><strong>Use Bithoven</strong> if you want to read and review a contract as code, you write your own signing software anyway, or you are learning how Bitcoin contracts work.</p>
+<p><strong>Write Bitcoin Script by hand</strong> if you must match an existing script byte for byte, such as Lightning&#39;s.</p>
+<p>All three produce ordinary Bitcoin Script. The network cannot tell which one you used.</p>
+<h2 id="the-same-contract-three-times">The same contract three times</h2>
+<p>Bob claims with a secret, or Alice gets a refund after 1,000 blocks.</p>
+<p>Miniscript policy:</p>
+<pre class="code" data-language="text"><code>or(
+  and(pk(Bob), sha256(H)),
+  and(pk(Alice), older(1000))
+)</code></pre>
+<p>Bithoven:</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+(refund: <span class="type">bool</span>, sig_alice: <span class="type">signature</span>)
+(refund: <span class="type">bool</span>, preimage: <span class="type">string</span>, sig_bob: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> refund {
+        <span class="function">older</span> <span class="number">1000</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_alice, <span class="string">&quot;03be2ea5e9aecbf18e6b252057a8f7a03c9b1f024dab2ed1e577e1c9cea2120a84&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">verify</span> <span class="function">sha256</span>(preimage) == <span class="string">&quot;43e9cf915db5d700031cc8f72bd3ac7fb981ed0f955e4a4613f0c087d8557f7f&quot;</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_bob, <span class="string">&quot;02bd424d4193e518454eb45bb3f5194e24445374e0bae5fdf2d31be12a5d483933&quot;</span>);
+    }
+}</code></pre>
+<p>Bitcoin Script, in the shape of <a href="https://github.com/bitcoin/bips/blob/master/bip-0199.mediawiki">BIP-199</a> but with plain keys instead of key hashes:</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="function">OP_SHA256</span> <span class="string">&lt;H&gt;</span> <span class="function">OP_EQUALVERIFY</span>
+    <span class="string">&lt;Bob's key&gt;</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="string">&lt;1000&gt;</span> <span class="function">OP_CHECKSEQUENCEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;Alice's key&gt;</span>
+<span class="keyword">OP_ENDIF</span>
+<span class="function">OP_CHECKSIG</span></code></pre>
+<h2 id="side-by-side">Side by side</h2>
+<div class="table"><table><thead><tr><th></th><th>Miniscript</th><th>Bithoven 0.1.0</th><th>Script by hand</th></tr></thead>
+<tbody><tr><td>Style</td><td>A formula of conditions</td><td>Statements with <code>if</code> and <code>else</code></td><td>Stack operations</td></tr>
+<tr><td>Wallets can sign it</td><td>Yes: Bitcoin Core, several hardware wallets</td><td>Only contracts that check nothing but signatures</td><td>No</td></tr>
+<tr><td>Finds the witness for you</td><td>Yes</td><td>No. The declaration tells you what to give</td><td>No</td></tr>
+<tr><td>Every path needs a signature</td><td>Checked by its libraries</td><td>Checked by the compiler</td><td>Not checked</td></tr>
+<tr><td>Height and time locks in one path</td><td>Refused by its libraries</td><td>Not checked</td><td>Not checked</td></tr>
+<tr><td>Secrets must have 32 bytes</td><td>Always</td><td>Cannot be required</td><td>If you write the check</td></tr>
+<tr><td>Arithmetic and comparisons</td><td>No</td><td>Yes, on numbers the spender gives</td><td>Yes</td></tr>
+<tr><td>You control the exact script</td><td>Partly. The policy compiler picks</td><td>Yes, it follows your code</td><td>Fully</td></tr>
+<tr><td>Age</td><td>In use for years</td><td>In beta, no independent audit</td><td></td></tr></tbody></table></div>
+<h2 id="script-size">Script size</h2>
+<p>Bytes of the witness script for the same rules, from the policy compiler of <code>rust-miniscript</code> 13.1 and from Bithoven 0.1.0:</p>
+<div class="table"><table><thead><tr><th>Contract</th><th>Miniscript</th><th>Bithoven</th></tr></thead>
+<tbody><tr><td><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></td><td>105</td><td>105</td></tr>
+<tr><td><a href="../../contracts/htlc/">HTLC</a>, refund after 1,000 blocks</td><td>116</td><td>116</td></tr>
+<tr><td><a href="../../contracts/vault/">Vault step</a>, 144 blocks</td><td>77</td><td>78</td></tr>
+<tr><td><a href="../../contracts/inheritance/">Recovery key</a> after a year</td><td>68</td><td>80</td></tr>
+<tr><td><a href="../../contracts/decaying-multisig/">3-of-3 that becomes 2-of-3</a></td><td>122</td><td>218</td></tr></tbody></table></div>
+<p>They are close for simple contracts. In the last one Miniscript is much smaller, because it can count a timelock as if it were a signature and does not repeat the keys. For the recovery key, Miniscript stores only the hash of the second key and adds the key when it is used.</p>
+<h2 id="can-a-wallet-import-a-bithoven-contract">Can a wallet import a Bithoven contract?</h2>
+<p>If it only checks signatures, yes. Among the <a href="../../contracts/">example contracts</a>, the single signature and the plain multisigs are also valid Miniscript. <a href="../../contracts/2-of-3-multisig/#use-it-with-a-wallet">2-of-3 multisig</a> shows the descriptors.</p>
+<p>Contracts with a timelock or a hash lock are not. Bithoven drops the number after a timelock, while Miniscript uses it, so the bytes differ. For those you need your own code to spend, as in <a href="../../guides/spend-a-contract/">this example</a>.</p>
+<h2 id="which-one-is-safer">Which one is safer?</h2>
+<p>Miniscript has been used and reviewed for years, and wallets do the signing. If your contract fits in it and holds real money, that is a strong reason to use it.</p>
+<p>Bithoven has a formal specification, tests against Bitcoin Core&#39;s consensus code, and a source that people can review line by line. It is also young. <a href="../../guides/safety-checklist/">Its limits</a> are listed openly.</p>
+<p>You can use both: write the contract in Bithoven to discuss it, and compare its behaviour with the Miniscript version in tests.</p>
+
+<footer>
+<p><a href="../../guides/bithoven-vs-miniscript.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/bithoven-vs-miniscript.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin Script cheat sheet: from code to opcodes | Bithoven</title>
+<meta name="description" content="Common Bitcoin Script patterns for signatures, multisig, timelocks, hash locks and arithmetic, each next to the readable code that produces it.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin Script cheat sheet: from code to opcodes">
+<meta property="og:description" content="Common Bitcoin Script patterns for signatures, multisig, timelocks, hash locks and arithmetic, each next to the readable code that produces it.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin Script cheat sheet: from code to opcodes","description":"Common Bitcoin Script patterns for signatures, multisig, timelocks, hash locks and arithmetic, each next to the readable code that produces it.","url":"https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Script cheat sheet","item":"https://bithoven-lang.github.io/bithoven/docs/guides/script-cheat-sheet/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/" aria-current="page">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin Script cheat sheet: from code to opcodes</h1>
+<p>The left column is Bithoven. The right column is the Bitcoin Script it compiles to, produced by the compiler when this page was built.</p>
+<div class="table"><table><thead><tr><th>You write</th><th>It compiles to</th></tr></thead>
+<tbody><tr><td><code>older 144;</code></td><td><code>&lt;144&gt; OP_CHECKSEQUENCEVERIFY OP_DROP</code></td></tr>
+<tr><td><code>after 1050000;</code></td><td><code>&lt;1050000&gt; OP_CHECKLOCKTIMEVERIFY OP_DROP</code></td></tr>
+<tr><td><code>checksig(sig, &quot;&lt;key&gt;&quot;)</code></td><td><code>&lt;key&gt; OP_CHECKSIG</code></td></tr>
+<tr><td><code>verify checksig(sig_a, &quot;&lt;key&gt;&quot;);</code></td><td><code>&lt;key&gt; OP_CHECKSIGVERIFY</code></td></tr>
+<tr><td><code>checksig[2, (sig_a, &quot;&lt;A&gt;&quot;), (sig_b, &quot;&lt;B&gt;&quot;)]</code> (segwit, legacy)</td><td><code>OP_2 &lt;B&gt; &lt;A&gt; OP_2 OP_CHECKMULTISIGVERIFY</code></td></tr>
+<tr><td><code>checksig[2, (sig_a, &quot;&lt;A&gt;&quot;), (sig_b, &quot;&lt;B&gt;&quot;)]</code> (taproot)</td><td><code>&lt;A&gt; OP_CHECKSIG &lt;B&gt; OP_CHECKSIGADD OP_2 OP_NUMEQUALVERIFY</code></td></tr>
+<tr><td><code>verify sha256(s) == &quot;&lt;hash&gt;&quot;;</code></td><td><code>OP_SHA256 OP_TOALTSTACK &lt;hash&gt; OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY</code></td></tr>
+<tr><td><code>verify sha256(sha256(s)) == &quot;&lt;hash&gt;&quot;;</code></td><td><code>OP_HASH256 OP_TOALTSTACK &lt;hash&gt; OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY</code></td></tr>
+<tr><td><code>verify ripemd160(sha256(s)) == &quot;&lt;hash&gt;&quot;;</code></td><td><code>OP_HASH160 OP_TOALTSTACK &lt;hash&gt; OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY</code></td></tr>
+<tr><td><code>verify len(s) == 32;</code></td><td><code>OP_SIZE OP_SWAP OP_DROP OP_TOALTSTACK &lt;32&gt; OP_FROMALTSTACK OP_SWAP OP_EQUALVERIFY</code></td></tr>
+<tr><td><code>verify a + b == 7;</code></td><td><code>OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_ADD OP_TOALTSTACK OP_7 OP_FROMALTSTACK OP_SWAP OP_NUMEQUALVERIFY</code></td></tr>
+<tr><td><code>verify a &gt; 3;</code></td><td><code>OP_TOALTSTACK OP_3 OP_FROMALTSTACK OP_SWAP OP_GREATERTHAN OP_VERIFY</code></td></tr>
+<tr><td><code>verify max(a, b) &lt;= 9;</code></td><td><code>OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_MAX OP_TOALTSTACK OP_9 OP_FROMALTSTACK OP_SWAP OP_LESSTHANOREQUAL OP_VERIFY</code></td></tr>
+<tr><td><code>verify a &amp;&amp; b;</code></td><td><code>OP_TOALTSTACK OP_FROMALTSTACK OP_SWAP OP_BOOLAND OP_VERIFY</code></td></tr>
+<tr><td><code>verify !a;</code></td><td><code>OP_NOT OP_VERIFY</code></td></tr></tbody></table></div>
+<p><code>return</code> leaves the result on the stack, so a path usually ends with <code>OP_CHECKSIG</code>, <code>OP_CHECKMULTISIG</code> or, for a taproot multisig, <code>OP_NUMEQUAL</code>. <code>verify</code> adds the <code>VERIFY</code> form, which stops the script if the check fails.</p>
+<h2 id="how-to-read-a-compiled-script">How to read a compiled script</h2>
+<p>Bitcoin Script has no variables. Everything happens on a stack: data is pushed on top, and each opcode takes its inputs from the top.</p>
+<div class="table"><table><thead><tr><th>You see</th><th>It means</th></tr></thead>
+<tbody><tr><td><code>OP_PUSHBYTES_33 03be2e...</code></td><td>Push the next 33 bytes, here a public key</td></tr>
+<tr><td><code>OP_PUSHNUM_2</code></td><td>Push the number 2. Also written <code>OP_2</code></td></tr>
+<tr><td><code>OP_0</code></td><td>Push an empty item. It counts as zero and as false</td></tr>
+<tr><td><code>OP_CSV</code>, <code>OP_CLTV</code></td><td>Short for <code>OP_CHECKSEQUENCEVERIFY</code> and <code>OP_CHECKLOCKTIMEVERIFY</code></td></tr>
+<tr><td><code>OP_PUSHBYTES_2 e803</code></td><td>The number 1000. Numbers are stored with the lowest byte first: <code>e8 03</code> is <code>0x03e8</code></td></tr>
+<tr><td><code>OP_DROP</code></td><td>Remove the top item. The two timelock opcodes leave their number behind</td></tr>
+<tr><td><code>OP_TOALTSTACK ... OP_FROMALTSTACK OP_SWAP</code></td><td>How Bithoven puts the two sides of an operator in the right order</td></tr></tbody></table></div>
+<h2 id="limits">Limits</h2>
+<div class="table"><table><thead><tr><th></th><th>Legacy (P2SH)</th><th>SegWit (P2WSH)</th><th>Taproot</th></tr></thead>
+<tbody><tr><td>Script size</td><td>520 bytes</td><td>10,000 bytes, 3,600 for nodes to relay it</td><td>No fixed limit</td></tr>
+<tr><td>Opcodes per script</td><td>201</td><td>201</td><td>No fixed limit</td></tr>
+<tr><td>Keys in one multisig</td><td>15</td><td>20</td><td>999</td></tr>
+<tr><td>Public key</td><td>33 bytes</td><td>33 bytes</td><td>32 bytes</td></tr>
+<tr><td>Multisig opcode</td><td><code>OP_CHECKMULTISIG</code></td><td><code>OP_CHECKMULTISIG</code></td><td><code>OP_CHECKSIGADD</code></td></tr>
+<tr><td>Item in the witness</td><td>520 bytes</td><td>520 bytes, 80 for nodes to relay it</td><td>520 bytes, 80 for nodes to relay it</td></tr></tbody></table></div>
+<p>Bithoven 0.1.0 checks the keys and the strings in your source, but not the size of the script, the number of opcodes or the number of keys. A script above those limits compiles but can never be spent. One above a relay limit needs a miner who includes it. Every contract on this site is within them.</p>
+<h2 id="what-bitcoin-script-cannot-do">What Bitcoin Script cannot do</h2>
+<ul>
+<li>Loops, multiplication, division, or numbers above 2,147,483,647 as inputs.</li>
+<li>See where the coins go, how many there are, or anything outside the transaction being signed.</li>
+<li>Remember something from one transaction to the next.</li>
+</ul>
+
+<footer>
+<p><a href="../../guides/script-cheat-sheet.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/guides/script-cheat-sheet.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>

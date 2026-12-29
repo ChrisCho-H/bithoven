@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin vesting script with clawback | Bithoven</title>
+<meta name="description" content="Pay an employee or investor in bitcoin that unlocks on a date, with a clawback that needs a trustee. Complete script, witness, and why a clawback never expires.">
+<link rel="canonical" href="https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/">
+<link rel="alternate" type="text/markdown" href="https://bithoven-lang.github.io/bithoven/docs/contracts/vesting.md">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Bithoven Documentation">
+<meta property="og:title" content="Bitcoin vesting script with clawback">
+<meta property="og:description" content="Pay an employee or investor in bitcoin that unlocks on a date, with a clawback that needs a trustee. Complete script, witness, and why a clawback never expires.">
+<meta property="og:url" content="https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/">
+<meta property="og:image" content="https://bithoven-lang.github.io/bithoven/docs/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../../assets/site.css">
+<script type="application/ld+json">[{"@context":"https://schema.org","@type":"TechArticle","headline":"Bitcoin vesting script with clawback","description":"Pay an employee or investor in bitcoin that unlocks on a date, with a clawback that needs a trustee. Complete script, witness, and why a clawback never expires.","url":"https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/","image":"https://bithoven-lang.github.io/bithoven/docs/assets/og.png","inLanguage":"en","about":["Bitcoin","Bitcoin Script","smart contracts"],"author":{"@type":"Organization","name":"Bithoven Project","url":"https://github.com/ChrisCho-H/bithoven"},"isPartOf":{"@type":"WebSite","name":"Bithoven documentation","url":"https://bithoven-lang.github.io/bithoven/docs/"}},{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Bithoven docs","item":"https://bithoven-lang.github.io/bithoven/docs/"},{"@type":"ListItem","position":2,"name":"Contracts","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/"},{"@type":"ListItem","position":3,"name":"Vesting","item":"https://bithoven-lang.github.io/bithoven/docs/contracts/vesting/"}]}]</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+<button type="button" class="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+<a class="logo" href="../../"><span aria-hidden="true">🎼</span> ₿ithoven</a>
+<a class="ide" href="https://bithoven-lang.github.io/bithoven/ide/">Online IDE</a>
+<a href="https://github.com/ChrisCho-H/bithoven">GitHub</a>
+</header>
+<nav id="nav" aria-label="Documentation">
+<p><a href="../../">Developer guide</a></p>
+<p><a href="../../contracts/">Contracts</a></p>
+<ul>
+<li><a href="../../contracts/single-signature/">Single signature</a></li>
+<li><a href="../../contracts/hash-lock/">Hash lock</a></li>
+<li><a href="../../contracts/timelock/">Lock until a date</a></li>
+<li><a href="../../contracts/htlc/">HTLC</a></li>
+<li><a href="../../contracts/atomic-swap/">Atomic swap</a></li>
+<li><a href="../../contracts/submarine-swap/">Submarine swap</a></li>
+<li><a href="../../contracts/payment-channel/">Payment channel</a></li>
+<li><a href="../../contracts/lightning-to-local/">Lightning to_local</a></li>
+<li><a href="../../contracts/2-of-3-multisig/">2-of-3 multisig</a></li>
+<li><a href="../../contracts/decaying-multisig/">Decaying multisig</a></li>
+<li><a href="../../contracts/shared-treasury/">Shared treasury</a></li>
+<li><a href="../../contracts/inheritance/">Inheritance</a></li>
+<li><a href="../../contracts/two-factor-wallet/">Two-factor wallet</a></li>
+<li><a href="../../contracts/vault/">Vault</a></li>
+<li><a href="../../contracts/escrow/">Escrow</a></li>
+<li><a href="../../contracts/vesting/" aria-current="page">Vesting</a></li>
+<li><a href="../../contracts/oracle-bet/">Oracle bet</a></li>
+</ul>
+<p>Guides and reference</p>
+<ul>
+<li><a href="../../guides/language-reference/">Language reference</a></li>
+<li><a href="../../guides/spend-a-contract/">Spend a contract (Node.js)</a></li>
+<li><a href="../../guides/timelocks/">Timelocks</a></li>
+<li><a href="../../guides/if-else-and-witness/">If/else and witness order</a></li>
+<li><a href="../../guides/broadcast-errors/">Broadcast errors</a></li>
+<li><a href="../../guides/compiler-errors/">Compiler errors</a></li>
+<li><a href="../../guides/script-cheat-sheet/">Script cheat sheet</a></li>
+<li><a href="../../guides/bithoven-vs-miniscript/">Bithoven vs Miniscript</a></li>
+<li><a href="../../guides/safety-checklist/">Limits and checklist</a></li>
+<li><a href="../../guides/ai-assistants/">Use with AI assistants</a></li>
+</ul>
+</nav>
+<main id="content">
+<h1>Bitcoin vesting script with clawback</h1>
+<p>The employee gets the coins on a fixed date. If they leave before, the company and an independent trustee can take the coins back together.</p>
+<pre class="code" data-language="bithoven"><code><span class="keyword">pragma</span> bithoven version <span class="number">0.1.0</span>;
+<span class="keyword">pragma</span> bithoven target segwit;
+
+<span class="comment">/*
+ * Vesting with clawback
+ *
+ * The employee can take the coins from 2030-01-01. If they leave before that,
+ * the company and an independent trustee can take the coins back together.
+ *
+ * A timelock opens a path; it never closes one. The clawback still works after
+ * 2030-01-01, so the trustee must refuse to sign from then on, and the
+ * employee should move the coins soon after the date.
+ *
+ * Demo keys: their private keys are public, so anyone could take coins sent
+ * here. Replace them (see example/README.md).
+ */</span>
+
+<span class="comment">// Path 1: the employee, from 2030-01-01.</span>
+(vested: <span class="type">bool</span>, sig_employee: <span class="type">signature</span>)
+<span class="comment">// Path 2: company and trustee, at any time.</span>
+(vested: <span class="type">bool</span>, sig_company: <span class="type">signature</span>, sig_trustee: <span class="type">signature</span>)
+{
+    <span class="keyword">if</span> vested {
+        <span class="function">after</span> <span class="number">1893456000</span>;
+        <span class="keyword">return</span> <span class="function">checksig</span>(sig_employee, <span class="string">&quot;028fd013b75e1db04cfe200a29e873bb90e869ab851ee7a783356ab75a3303bf53&quot;</span>);
+    } <span class="keyword">else</span> {
+        <span class="keyword">return</span> <span class="function">checksig</span>[<span class="number">2</span>,
+            (sig_company, <span class="string">&quot;02a839d8c9f03f666ad0778e829e17e5483d34786807e6a579b591ba2f20a24775&quot;</span>),
+            (sig_trustee, <span class="string">&quot;02fbca276963a5971ee0e901ca934da6be4293283c34fbfd8f0cdb28daccbf7e41&quot;</span>)
+        ];
+    }
+}</code></pre>
+<p><a href="https://bithoven-lang.github.io/bithoven/ide/?example=vesting">Open in the web IDE</a> · <a href="https://github.com/ChrisCho-H/bithoven/blob/main/example/vesting.bithoven">Source file</a></p>
+<h2 id="the-clawback-does-not-expire">The clawback does not expire</h2>
+<p>A timelock opens a path. It never closes one. So after the vesting date the clawback path still works, and the first transaction to confirm wins. Two things protect the employee:</p>
+<ul>
+<li><strong>The trustee</strong> must refuse to sign a clawback after the date. That is why the company cannot do it alone.</li>
+<li><strong>The employee</strong> should move the coins soon after the date.</li>
+</ul>
+<p>If the employee should never lose the coins once the date is set, leave out the second path. It is then a plain <a href="../../contracts/timelock/">timelock</a>.</p>
+<h2 id="how-to-spend-it">How to spend it</h2>
+<div class="table"><table><thead><tr><th>Path</th><th>Who and when</th><th>Transaction needs</th><th>Witness items, in order</th><th>Size, 1 input and 1 output</th></tr></thead>
+<tbody><tr><td>Vested</td><td>The employee, from 1 January 2030</td><td><code>nLockTime</code> ≥ 1893456000, <code>nSequence</code> below <code>0xffffffff</code></td><td><code>sig_employee</code>, <code>01</code> (vested is true), script</td><td>131 vB</td></tr>
+<tr><td>Clawback</td><td>The company and the trustee, at any time</td><td>nothing special</td><td>empty (extra item for <code>OP_CHECKMULTISIG</code>), <code>sig_trustee</code>, <code>sig_company</code>, empty (vested is false), script</td><td>149 vB</td></tr></tbody></table></div>
+<h2 id="compiled-script">Compiled script</h2>
+<p>Bithoven compiles it to this script (P2WSH, 116 bytes):</p>
+<pre class="code" data-language="script"><code><span class="keyword">OP_IF</span>
+    <span class="string">&lt;1893456000&gt;</span> <span class="function">OP_CHECKLOCKTIMEVERIFY</span> <span class="function">OP_DROP</span>
+    <span class="string">&lt;employee's key&gt;</span> <span class="function">OP_CHECKSIG</span>
+<span class="keyword">OP_ELSE</span>
+    <span class="function">OP_2</span> <span class="string">&lt;trustee's key&gt;</span> <span class="string">&lt;company's key&gt;</span> <span class="function">OP_2</span> <span class="function">OP_CHECKMULTISIG</span>
+<span class="keyword">OP_ENDIF</span></code></pre>
+<details><summary>Hex</summary><pre class="code" data-language="text"><code>630480d8db70b17521028fd013b75e1db04cfe200a29e873bb90e869ab851ee7a783356ab75a3303bf53ac67522102fbca276963a5971ee0e901ca934da6be4293283c34fbfd8f0cdb28daccbf7e412102a839d8c9f03f666ad0778e829e17e5483d34786807e6a579b591ba2f20a2477552ae68</code></pre>
+</details><h2 id="monthly-vesting">Monthly vesting</h2>
+<p>Use one deposit per month, each with its own date. This makes the timing visible on the blockchain, and a clawback takes only what has not vested yet. In JavaScript, fill in the date for each one:</p>
+<pre class="code" data-language="js"><code><span class="keyword">const</span> dates = [<span class="number">0</span>, <span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>].map((month) =&gt; Date.UTC(<span class="number">2030</span>, month, <span class="number">1</span>) / <span class="number">1000</span>);
+<span class="keyword">const</span> contracts = dates.map((date) =&gt; source.replace(<span class="string">&quot;after 1893456000;&quot;</span>, <span class="string">`after ${date};`</span>));</code></pre>
+<h2 id="common-mistakes">Common mistakes</h2>
+<ul>
+<li><strong>Counting from the wrong moment.</strong> <code>after</code> is a fixed date for everyone. <code>older</code> would count from the block that confirms the deposit.</li>
+<li><strong>A trustee who depends on the company.</strong> Then the company controls both clawback keys.</li>
+</ul>
+
+<footer>
+<p><a href="../../contracts/vesting.md">This page as Markdown</a> · <a href="https://github.com/ChrisCho-H/bithoven/edit/main/docs/content/contracts/vesting.md">Edit this page</a> · <a href="https://github.com/ChrisCho-H/bithoven/issues">Report a problem</a></p>
+</footer>
+</main>
+<script>
+const menu = document.querySelector(".menu");
+menu.addEventListener("click", () => {
+  const open = document.body.classList.toggle("nav-open");
+  menu.setAttribute("aria-expanded", open);
+});
+for (const block of document.querySelectorAll("pre.code")) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Copy" });
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(block.querySelector("code").textContent);
+    button.textContent = "Copied";
+    setTimeout(() => (button.textContent = "Copy"), 1500);
+  });
+  block.append(button);
+}
+</script>
+</body>
+</html>
