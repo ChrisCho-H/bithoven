@@ -262,7 +262,7 @@ If you use Bithoven in your research, please cite the following paper:
 
 > **Bithoven: Formal Safety for Expressive Bitcoin Smart Contracts.**
 > Hyunhum Cho and Ik Rae Jeong.
-> IEEE Transactions on Dependable and Secure Computing, 2026. https://doi.org/10.1109/TDSC.2026.3764550
+> IEEE Transactions on Dependable and Secure Computing, 2027. https://doi.org/10.1109/TDSC.2026.3764550
 > Preprint: arXiv:2601.01436. https://arxiv.org/abs/2601.01436
 
 **BibTeX:**
@@ -271,7 +271,7 @@ If you use Bithoven in your research, please cite the following paper:
       title={Bithoven: Formal Safety for Expressive {Bitcoin} Smart Contracts},
       author={Hyunhum Cho and Ik Rae Jeong},
       journal={IEEE Transactions on Dependable and Secure Computing},
-      year={2026},
+      year={2027},
       doi={10.1109/TDSC.2026.3764550},
       eprint={2601.01436},
       archivePrefix={arXiv},
