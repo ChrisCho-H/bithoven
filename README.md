@@ -261,18 +261,21 @@ This project is licensed under the MIT License - see the [LICENSE](https://githu
 If you use Bithoven in your research, please cite the following paper:
 
 > **Bithoven: Formal Safety for Expressive Bitcoin Smart Contracts.**
-> Hyunhum Cho and Ik Rae Jeong, 2026.
-> arXiv preprint arXiv:2601.01436. https://arxiv.org/abs/2601.01436
+> Hyunhum Cho and Ik Rae Jeong.
+> IEEE Transactions on Dependable and Secure Computing, 2026. https://doi.org/10.1109/TDSC.2026.3764550
+> Preprint: arXiv:2601.01436. https://arxiv.org/abs/2601.01436
 
 **BibTeX:**
 ```bibtex
-@misc{bithoven,
-      title={Bithoven: Formal Safety for Expressive Bitcoin Smart Contracts}, 
+@article{bithoven,
+      title={Bithoven: Formal Safety for Expressive {Bitcoin} Smart Contracts},
       author={Hyunhum Cho and Ik Rae Jeong},
+      journal={IEEE Transactions on Dependable and Secure Computing},
       year={2026},
+      doi={10.1109/TDSC.2026.3764550},
       eprint={2601.01436},
       archivePrefix={arXiv},
       primaryClass={cs.CR},
-      url={https://arxiv.org/abs/2601.01436}, 
+      url={https://doi.org/10.1109/TDSC.2026.3764550},
 }
 ```
